@@ -283,7 +283,8 @@ private fun JSONObject.optionalString(key: String): String? =
 private fun JSONObject.requiredLong(key: String): Long {
     val value = get(key)
     require(value is Number) { "$key must be stored as an integer" }
-    return value.toLong()
+    return value.toString().toLongOrNull()
+        ?: error("$key must be stored as an exact 64-bit integer")
 }
 
 private fun JSONObject.optionalLong(key: String): Long? =
