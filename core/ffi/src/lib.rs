@@ -528,7 +528,7 @@ mod tests {
             &[
                 Some("report.pdf".to_owned()),
                 Some("application/pdf".to_owned()),
-                Some(format!("sha256:{}", "a".repeat(64))),
+                Some("a".repeat(64)),
                 None,
             ],
             Some("explicit_user"),
