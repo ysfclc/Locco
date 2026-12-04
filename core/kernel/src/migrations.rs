@@ -165,8 +165,12 @@ mod tests {
             .unwrap()
             .contains("app_ui_observations_received"));
         assert!(migration_statement(8, migration_statement_count(8)).is_none());
-        assert!(migration_statement(9, 0).unwrap().contains("capture_classifications"));
-        assert!(migration_statement(9, 3).unwrap().contains("capture_classification_evidence"));
+        assert!(migration_statement(9, 0)
+            .unwrap()
+            .contains("capture_classifications"));
+        assert!(migration_statement(9, 3)
+            .unwrap()
+            .contains("capture_classification_evidence"));
         assert!(migration_statement(9, migration_statement_count(9)).is_none());
     }
 
