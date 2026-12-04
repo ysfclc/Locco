@@ -639,6 +639,7 @@ pub enum ClassificationError {
     ConfidenceForbidden,
     ModelSuggestionCannotBeConfirmed,
     OfferRequiresExplicitConfirmation,
+    OfferEvidenceReferenceMismatch,
     ReviewReasonRequired,
     InvalidReviewReason,
 }
@@ -664,6 +665,9 @@ impl std::fmt::Display for ClassificationError {
             Self::OfferRequiresExplicitConfirmation => {
                 "an offer requires explicit user confirmation until source-specific precision is validated"
             },
+            Self::OfferEvidenceReferenceMismatch => {
+                "offer classification must reference the evidence used to create the interpretation"
+            }
             Self::ReviewReasonRequired => {
                 "items needing review or rejected classifications require a reason"
             },
@@ -805,6 +809,12 @@ impl CaptureClassification {
         if let Some(reason) = self.reason.as_deref() {
             if !valid_text(reason, MAX_REASON_BYTES) || reason.trim() != reason {
                 return Err(ClassificationError::InvalidReviewReason);
+            }
+        }
+
+        if let Some(ClassificationTarget::Offer(offer)) = self.target.as_ref() {
+            if !offer.evidence_ids().contains(&self.evidence_id) {
+                return Err(ClassificationError::OfferEvidenceReferenceMismatch);
             }
         }
 
@@ -1060,6 +1070,23 @@ mod tests {
 
         assert_eq!(value.review_state, ReviewState::NeedsReview);
         assert!(matches!(value.target, Some(ClassificationTarget::Offer(_))));
+    }
+
+    #[test]
+    fn offer_classification_must_reference_the_classified_evidence() {
+        let other_evidence_id = RecordId::parse("evidence-2").unwrap();
+        let result = CaptureClassification::suggestion(
+            other_evidence_id,
+            ClassificationTarget::Offer(valid_offer()),
+            ClassificationMethod::StructuredSource,
+            9_000,
+            "Candidate requires confirmation against its source evidence.",
+        );
+
+        assert_eq!(
+            result.unwrap_err(),
+            ClassificationError::OfferEvidenceReferenceMismatch
+        );
     }
 
     #[test]
