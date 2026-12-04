@@ -20,59 +20,89 @@
 
 ## 2. Evidence model and semantic entity schema
 
-### 2.1 Separate acquisition from meaning
+### 2.1 Four separate namespaces
 
-The current code already distinguishes some of these concepts:
-- `SourceEntry.kind` is acquisition provenance (for example `manual_text` or `shared_text`), not a semantic entity type.
-- `EvidenceEntry` is immutable captured content linked to one source and a content hash.
-- `AppObservation` records Android-originated signals, including source package, event type, occurred/received times, acquisition method, redaction metadata, optional content, screen and target details.
-- ADR-0004 requires immutable evidence to remain separate from later interpretations.
-- ADR-0014 requires provider-neutral typed events and honest representation of source capability/coverage.
+The current implementation and ADRs distinguish these layers. They must remain distinct in code, storage and UI.
 
-**Do not reuse acquisition method, Android notification category, package name, or a UI label as a semantic entity discriminator.** An Android notification category such as `msg` is not proof that the content is an offer, task, transaction, or appointment.
+| Namespace | Meaning | Examples |
+|---|---|---|
+| Acquisition | How material entered Locco | manual text, Android share, notification listener, Accessibility, UsageEvents, file import, browser capture |
+| Evidence | Immutable material and provenance | bounded text, selected DOM, content hash, source ID, event/receive time, redactions |
+| Observation | A source signal the adapter actually saw | notification received, screen changed, accessible control clicked, app foregrounded |
+| Interpretation | A versioned proposal or confirmed meaning | note, link, message, offer, task, transaction, person, place |
 
-### 2.2 V1 semantic discriminators
+Source kind, notification category, package name and Android event type are provenance/observation metadata. They are never semantic entity discriminators.
 
-Every user-facing saved item has exactly one discriminator from this closed union. A source/evidence record can exist before semantic interpretation; it must then be explicitly represented as `unclassified` and appear in Review. No silent default is permitted.
+### 2.2 V1 content artifacts
 
-| Discriminator | Purpose | Required fields | Optional fields / validation |
-|---|---|---|---|
-| `note` | User-authored thought or note | `body: string` (non-empty, max 64 KiB) | `title: string?` (max 240 UTF-8 bytes); user-created or explicitly chosen |
-| `link` | A web resource | `url: URI` | `title: string?`, `domain: string?`; HTTP(S) only, host required, no embedded credentials |
-| `message` | A message with message semantics | `body: string` (non-empty) | `sender: string?`, `conversationId: string?`, `participants: string[]?`; only populate sender/participants when the source provides them |
-| `notification` | An Android notification receipt | `sourcePackage: package-name`, `postedAt: epoch-ms`, `receivedAt: epoch-ms` | `category: string?`, `title: string?`, `body: string?`; content only when the separate content-capture permission is enabled |
-| `screen_observation` | A bounded accessible UI snapshot or interaction signal | `sourcePackage: package-name`, `eventType: enum`, `occurredAt: epoch-ms`, `receivedAt: epoch-ms`, `snapshotStatus: available/partial/unavailable` | `screenClass: string?`, `targetLabel: string?`, `targetClass: string?`, `contentHash: sha256?`; preserve redaction/completeness metadata |
-| `app_activity_signal` | Android usage/lifecycle context, not a claim about user intent | `sourcePackage: package-name`, `eventType: enum`, `occurredAt: epoch-ms`, `receivedAt: epoch-ms` | `activityClassName: string?`; show as context, not a meaningful event without supporting evidence |
-| `unclassified` | Explicit triage state when evidence cannot justify one semantic type | `evidenceIds: string[]`, `reason: enum`, `triageStatus: pending/confirmed/rejected` | `suggestedTypes: discriminator[]`, `confidence: 0..1?`, `reviewedAt: epoch-ms?`; never silently promote a suggestion |
+| Type | Required fields | Optional fields / validation |
+|---|---|---|
+| note | non-empty body, max 64 KiB | title max 240 UTF-8 bytes |
+| link | valid HTTP(S) URL with host and no embedded credentials | title, domain |
+| message | non-empty body | sender, conversation ID, participants only when source supplies them |
+| document | stable source/evidence reference and content hash or bounded extracted text | filename, MIME type, title, size and extraction status |
 
-**Not in the first schema:** offer, transaction, appointment, task, receipt, person, company, or product. They are domain entities that need their own validated fields and real user need. In particular, an `offer` must not be inferred from generic promotional language or notification metadata. If later approved, it needs a dedicated schema (issuer, offer description, value/discount with currency where applicable, validity window, terms, source evidence) and explicit confirmation until precision is demonstrated.
+Each artifact has its own payload contract. A generic text blob is not a substitute for every type.
 
-### 2.3 Common envelope and provenance
+### 2.3 Domain entities and Offer
 
-Each semantic entity is wrapped by a versioned record:
-- `id: UUID`
-- `schemaVersion: integer`
-- `type: discriminator`
-- `createdAt: epoch-ms`
-- `sourceIds: UUID[]` (one or more acquisition sources)
-- `evidenceIds: UUID[]` (one or more immutable evidence records)
-- `classificationMethod: explicit_user | deterministic | model_suggestion`
-- `confidence: number?` (0..1; required for model suggestions, absent for explicit user choice)
-- `reviewState: confirmed | needs_review`
-- `revision: integer`
+The canonical product contract includes people, places, organisations, objects, products, messages, files, transactions, offers, tasks and events as connectable domain objects. Each type must have a registered, versioned schema before it can be created as a confirmed entity. The generic legacy entities.kind string is not sufficient validation by itself.
 
-Validation runs before persistence. Invalid records produce field-specific errors and are not written. Corrections create a new interpretation revision; original source/evidence is never overwritten. Duplicate detection uses source/evidence identity and canonical URL where applicable, not text similarity alone.
+Offer remains a valid domain type; it is **not** a default capture bucket. The first typed offer payload requires:
+- non-empty issuer/source identity;
+- non-empty description;
+- at least one immutable evidence reference;
+- a versioned offer schema;
+- optional value as integer minor units and a three-letter uppercase currency code (registry membership/minor-unit metadata still needs a versioned currency registry);
+- optional validity interval with non-negative timestamps and start no later than end;
+- optional bounded terms.
 
-### 2.4 Classification rules
+Source-specific offer extensions must declare their own typed fields and validators. A ride-offer adapter must preserve exposed amount, pickup and destination rather than silently dropping them. If required source-specific fields are missing, the candidate stays in Review.
 
-1. Manual note composer explicitly creates `note`.
-2. A validated HTTP(S) URL explicitly captured as a link creates `link`; a paragraph containing a URL does not automatically become only a link.
-3. Android notification adapter creates `notification`, never an inferred offer/message/task.
-4. Accessibility adapter creates `screen_observation` with its exact event type and completeness status.
-5. UsageEvents adapter creates `app_activity_signal`; it is contextual evidence, not a claim about what the person did inside the app.
-6. Android `ACTION_SEND text/plain` content is not semantically typed by the transport. If deterministic parsing cannot justify a type, require the user to select a type or save as `unclassified` for triage.
-7. Model suggestions are proposals only. Low confidence, competing candidates, missing required fields, or contradictory evidence force `unclassified`.
-8. `offer` is not a V1 discriminator and cannot be emitted by a fallback rule.
+### 2.4 Observation kinds
+
+| Observation kind | Meaning | Not a claim that |
+|---|---|---|
+| notification_received | Android delivered a notification | the content is a message, offer or transaction |
+| screen_state_changed | an accessible screen/window changed | the user completed an action |
+| control_clicked | Android exposed an accessible control-click event | a remote transaction succeeded |
+| container_scrolled | an accessible container scroll was observed | any particular item was selected |
+| app_foregrounded | an app became visible | meaningful activity occurred inside it |
+| app_backgrounded | an app left foreground | the user completed or abandoned a task |
+
+Observations retain source package, event/receive time, acquisition method, redactions and completeness. They are not promoted to domain entities without a separate interpretation supported by evidence.
+
+### 2.5 Classification and review envelope
+
+Every interpretation candidate is linked to immutable evidence and records:
+- schema version;
+- optional typed target (one artifact kind or one validated domain payload);
+- method: explicit_user, deterministic_rule, structured_source or model_suggestion;
+- optional confidence in integer basis points from 0 to 10,000;
+- review state: needs_review, confirmed or rejected;
+- human-readable reason whenever review or rejection is required.
+
+Rules:
+1. A confirmed/rejected classification has exactly one typed target and a derivation method.
+2. An unclassified item has no target and no derivation method; it is explicitly needs_review.
+3. Explicit user choices do not carry a fabricated model confidence score.
+4. Deterministic rules, structured-source extractors and model suggestions record confidence.
+5. A model suggestion cannot be stored as confirmed without a separate explicit-user confirmation.
+6. Rejected and review-needed candidates retain a reason.
+7. Corrections create a new interpretation revision; original source/evidence is never overwritten.
+8. Multiple interpretations may reference the same evidence; one source can produce several observations and entities.
+
+### 2.6 Safe V1 capture behavior
+
+1. Opening the explicit note composer creates a note because the user chose that task.
+2. A URL-only Android share may offer a validated link candidate; the original shared text is preserved.
+3. Arbitrary shared text has no semantic type from the transport. It requires a user choice or enters Review.
+4. Notification adapters create notification observations, never inferred offers/messages/tasks.
+5. Accessibility adapters create exact screen/control/scroll observations with completeness metadata.
+6. UsageEvents creates contextual app-activity observations only.
+7. Promotional or offer-like words alone never classify content as an offer.
+8. A structured source adapter may propose an offer only when its versioned schema validates the payload and required evidence. Model suggestions remain reviewable.
+9. No generic fallback or silent promotion exists.
 
 ## 3. Information architecture
 
