@@ -14,8 +14,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -31,7 +31,7 @@ internal data class Note(val id: String, val text: String, val time: Long)
 internal data class Session(val id: String, val title: String, val time: Long, val notes: List<Note>)
 
 internal data class SharedCapture(val token: String, val text: String, val title: String?, val error: String? = null)
-private enum class LoccoTab { Home, Capture, Library, Observe }
+private enum class LoccoTab { Capture, Timeline, Library, Observe }
 
 class MainActivity : ComponentActivity() {
     private var incomingCapture by mutableStateOf<SharedCapture?>(null)
@@ -68,12 +68,11 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
     val database = databaseResult.getOrNull()
     val scope = rememberCoroutineScope()
 
-    var selectedTab by remember { mutableStateOf(LoccoTab.Home) }
+    var selectedTab by remember { mutableStateOf(LoccoTab.Capture) }
     var captureText by remember { mutableStateOf("") }
     var captureTitle by remember { mutableStateOf("") }
     var captureLocator by remember { mutableStateOf("") }
     var captureKind by remember { mutableStateOf("manual_text") }
-    var showCaptureDetails by remember { mutableStateOf(false) }
     var captureError by remember { mutableStateOf<String?>(null) }
     var captureNotice by remember { mutableStateOf<String?>(null) }
     var isSaving by remember { mutableStateOf(false) }
@@ -102,7 +101,6 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
                 captureTitle = incoming.title.orEmpty()
                 captureLocator = ""
                 captureKind = "shared_text"
-                showCaptureDetails = incoming.title != null
             } else {
                 captureText = ""
             }
@@ -218,8 +216,7 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
                 captureTitle = ""
                 captureLocator = ""
                 captureKind = "manual_text"
-                showCaptureDetails = false
-                captureNotice = "Saved. Your original text is linked to its source."
+                captureNotice = "Saved in session \"${nextSession.title}\" and linked to source evidence."
                 selectedTab = LoccoTab.Capture
                 val pageResult = withContext(Dispatchers.IO) { runCatching { db.readTimelinePage(limit = 40) } }
                 pageResult.onSuccess { page ->
@@ -248,37 +245,29 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
         }
     }
 
-    LoccoTheme {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            primary = Color(0xFF93A5FF), secondary = Color(0xFF84DCC9),
+            background = Color(0xFF0B0E13), surface = Color(0xFF171C26)
+        )
+    ) {
+        Surface(Modifier.fillMaxSize(), color = Color(0xFF0B0E13)) {
             Column(Modifier.fillMaxSize()) {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("Locco", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleLarge)
-                        Text(
-                            when (selectedTab) {
-                                LoccoTab.Home -> "Your space"
-                                LoccoTab.Capture -> "Add something to Locco"
-                                LoccoTab.Library -> "Saved"
-                                LoccoTab.Observe -> "Activity"
-                            },
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                    }
+                    Text("LOCCO", color = Color(0xFF93A5FF), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.weight(1f))
-                    if (selectedTab == LoccoTab.Capture) {
-                        TextButton(onClick = { selectedTab = LoccoTab.Home }) { Text("Cancel") }
-                    } else {
-                        FilledTonalButton(onClick = { selectedTab = LoccoTab.Capture }, enabled = !isSaving) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(painterResource(R.drawable.locco_add), contentDescription = null, modifier = Modifier.size(18.dp))
-                                Text("Capture")
-                            }
-                        }
-                    }
+                    Text(
+                        when (selectedTab) {
+                            LoccoTab.Capture -> "Capture"
+                            LoccoTab.Timeline -> "Timeline"
+                            LoccoTab.Library -> "Notes"
+                            LoccoTab.Observe -> "Activity"
+                        },
+                        color = Color.White, style = MaterialTheme.typography.titleMedium
+                    )
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (selectedTab) {
@@ -296,17 +285,16 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
                             locator = captureLocator,
                             onLocatorChange = { captureLocator = it; captureError = null },
                             sourceKind = captureKind,
-                            showDetails = showCaptureDetails,
-                            onToggleDetails = { showCaptureDetails = !showCaptureDetails },
                             notice = captureNotice,
                             error = captureError ?: storageError,
                             sessionError = sessionError,
                             isSaving = isSaving,
                             onSave = ::saveCapture,
+                            onNewSession = ::createSession,
                             onOpenSessions = { selectedTab = LoccoTab.Library },
-                            onViewTimeline = { selectedTab = LoccoTab.Home }
+                            onViewTimeline = { selectedTab = LoccoTab.Timeline }
                         )
-                        LoccoTab.Home -> TimelineScreen(
+                        LoccoTab.Timeline -> TimelineScreen(
                             entries = timeline,
                             isLoading = isTimelineLoading,
                             error = timelineError ?: storageError,
@@ -323,25 +311,18 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
                         LoccoTab.Observe -> ObserverScreen()
                     }
                 }
-                if (selectedTab != LoccoTab.Capture) {
-                    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface) {
+                NavigationBar(containerColor = Color(0xFF111722), contentColor = Color.White) {
+                    listOf(
+                        LoccoTab.Capture to "Capture",
+                        LoccoTab.Timeline to "Timeline",
+                        LoccoTab.Library to "Sessions",
+                        LoccoTab.Observe to "Activity"
+                    ).forEach { (tab, label) ->
                         NavigationBarItem(
-                            selected = selectedTab == LoccoTab.Home,
-                            onClick = { selectedTab = LoccoTab.Home },
-                            icon = { Icon(painterResource(R.drawable.locco_nav_home), contentDescription = null) },
-                            label = { Text("Home") }
-                        )
-                        NavigationBarItem(
-                            selected = selectedTab == LoccoTab.Library,
-                            onClick = { selectedTab = LoccoTab.Library },
-                            icon = { Icon(painterResource(R.drawable.locco_nav_saved), contentDescription = null) },
-                            label = { Text("Saved") }
-                        )
-                        NavigationBarItem(
-                            selected = selectedTab == LoccoTab.Observe,
-                            onClick = { selectedTab = LoccoTab.Observe },
-                            icon = { Icon(painterResource(R.drawable.locco_nav_activity), contentDescription = null) },
-                            label = { Text("Activity") }
+                            selected = selectedTab == tab,
+                            onClick = { selectedTab = tab },
+                            icon = {},
+                            label = { Text(label) }
                         )
                     }
                 }
@@ -360,13 +341,12 @@ private fun CaptureScreen(
     locator: String,
     onLocatorChange: (String) -> Unit,
     sourceKind: String,
-    showDetails: Boolean,
-    onToggleDetails: () -> Unit,
     notice: String?,
     error: String?,
     sessionError: String?,
     isSaving: Boolean,
     onSave: () -> Unit,
+    onNewSession: () -> Unit,
     onOpenSessions: () -> Unit,
     onViewTimeline: () -> Unit
 ) {
@@ -375,60 +355,64 @@ private fun CaptureScreen(
             .padding(horizontal = 18.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Add to Locco", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineLarge)
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            shape = MaterialTheme.shapes.large,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Saving to", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
-                    Text(activeSession?.title ?: "A new saved group", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
+        Text("Keep what matters.", color = Color.White, style = MaterialTheme.typography.headlineLarge)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(activeSession?.title ?: "New session on save", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text("${activeSession?.notes?.size ?: 0} notes in this session", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+            }
+            TextButton(onClick = onOpenSessions) { Text("Switch") }
+            TextButton(onClick = onNewSession, enabled = !isSaving) { Text("New") }
+        }
+        if (activeSession == null) {
+            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF171F2C))) {
+                Text("Save your first note to create a session, or start an empty session with New.",
+                    color = Color.Gray, modifier = Modifier.padding(14.dp), style = MaterialTheme.typography.bodySmall)
+            }
+        } else if (activeSession.notes.isNotEmpty()) {
+            Text("Session notes", color = Color.White, style = MaterialTheme.typography.titleMedium)
+            activeSession.notes.forEach { note ->
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF171F2C))) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(note.text, color = Color(0xFFE5EAF2), style = MaterialTheme.typography.bodyMedium)
+                        Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(note.time)),
+                            color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+                    }
                 }
-                TextButton(onClick = onOpenSessions) { Text("Change") }
             }
         }
-        Text("Write a thought, save a link, or review something shared from another app. Nothing is stored until you save it.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        Text("Add a note or share text from another app. Nothing is stored until you tap Save note.", color = Color.Gray, style = MaterialTheme.typography.bodyMedium)
         if (sourceKind == "shared_text" && notice != null) {
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
-                Text(notice, color = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
+            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF182B35))) {
+                Text(notice, color = Color(0xFFBDEFE2), modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
             }
         } else if (notice != null) {
-            Text(notice, color = MaterialTheme.colorScheme.onSecondaryContainer, style = MaterialTheme.typography.bodySmall)
+            Text(notice, color = Color(0xFFBDEFE2), style = MaterialTheme.typography.bodySmall)
         }
         OutlinedTextField(
             value = text, onValueChange = onTextChange, modifier = Modifier.fillMaxWidth(),
-            label = { Text("What do you want to keep?") }, placeholder = { Text("Paste a message, link or write a thought…") },
+            label = { Text("Note") }, placeholder = { Text("Write something worth keeping…") },
             minLines = 5, maxLines = 12
         )
-        TextButton(onClick = onToggleDetails, modifier = Modifier.align(Alignment.Start)) {
-            Text(if (showDetails) "Hide source details" else "Add source details")
-        }
-        if (showDetails) {
-            OutlinedTextField(
-                value = title, onValueChange = onTitleChange, modifier = Modifier.fillMaxWidth(), singleLine = true,
-                label = { Text("Source title") }, placeholder = { Text("Where did this come from?") }
-            )
-            OutlinedTextField(
-                value = locator, onValueChange = onLocatorChange, modifier = Modifier.fillMaxWidth(), singleLine = true,
-                label = { Text("Source link") }, placeholder = { Text("https://…") }
-            )
-        }
+        OutlinedTextField(
+            value = title, onValueChange = onTitleChange, modifier = Modifier.fillMaxWidth(), singleLine = true,
+            label = { Text("Source title (optional)") }, placeholder = { Text("A short name for this source") }
+        )
+        OutlinedTextField(
+            value = locator, onValueChange = onLocatorChange, modifier = Modifier.fillMaxWidth(), singleLine = true,
+            label = { Text("Source URL (optional)") }, placeholder = { Text("https://…") }
+        )
         if (error != null) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         if (sessionError != null) Text(sessionError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onViewTimeline) { Text("View recent captures") }
+            TextButton(onClick = onViewTimeline) { Text("Evidence") }
             Spacer(Modifier.weight(1f))
             Button(onClick = onSave, enabled = text.isNotBlank() && !isSaving && error == null) {
-                Text(if (isSaving) "Saving…" else "Save to Locco")
+                Text(if (isSaving) "Saving…" else "Save note")
             }
         }
-        Text("Your original text stays linked to its source.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall,
+        Text("Each note is stored in its session and linked to encrypted source evidence.",
+            color = Color.Gray, style = MaterialTheme.typography.labelSmall,
             modifier = Modifier.align(Alignment.CenterHorizontally))
     }
 }
@@ -444,8 +428,8 @@ private fun TimelineScreen(
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Recent captures", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineSmall)
-                Text("Your saved notes and source evidence", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                Text("Your evidence", color = Color.White, style = MaterialTheme.typography.headlineSmall)
+                Text("${entries.size} items loaded", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
             }
             TextButton(onClick = onRefresh, enabled = !isLoading) { Text("Refresh") }
         }
@@ -453,8 +437,8 @@ private fun TimelineScreen(
         if (entries.isEmpty() && !isLoading) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Nothing here yet.", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
-                    Text("Share a message or link to Locco, or capture a thought. Your saved items will appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    Text("Nothing captured yet.", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                    Text("Save text from Capture or share it here from another app.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
                 }
             }
         } else {
@@ -464,25 +448,25 @@ private fun TimelineScreen(
                 contentPadding = PaddingValues(vertical = 12.dp)
             ) {
                 items(entries, key = { it.evidence.id }) { entry ->
-                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF171F2C))) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
                                 entry.source.title ?: entry.source.kind.replace('_', ' '),
-                                color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold,
+                                color = Color.White, fontWeight = FontWeight.SemiBold,
                                 style = MaterialTheme.typography.titleMedium
                             )
                             Text(
                                 "${entry.source.kind.replace('_', ' ')} · ${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(entry.evidence.capturedAt))}",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall
+                                color = Color.Gray, style = MaterialTheme.typography.labelSmall
                             )
                             val excerpt = entry.evidence.excerpt
                             Text(
                                 excerpt?.let { if (it.length > 520) it.take(520) + "…" else it }
                                     ?: entry.evidence.contentHash.orEmpty(),
-                                color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium
+                                color = Color(0xFFE5EAF2), style = MaterialTheme.typography.bodyMedium
                             )
                             entry.source.locator?.let {
-                                Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+                                Text(it, color = Color(0xFF93A5FF), style = MaterialTheme.typography.labelSmall)
                             }
                         }
                     }
@@ -493,7 +477,7 @@ private fun TimelineScreen(
                             Text(if (isLoading) "Loading…" else "Load older evidence")
                         }
                     } else if (entries.isNotEmpty()) {
-                        Text("You’re up to date.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall,
+                        Text("You’re up to date.", color = Color.Gray, style = MaterialTheme.typography.labelSmall,
                             modifier = Modifier.fillMaxWidth().padding(12.dp))
                     }
                 }
@@ -513,17 +497,17 @@ private fun SessionLibraryScreen(
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Saved", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineSmall)
-                Text("${sessions.size} saved groups", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                Text("Sessions", color = Color.White, style = MaterialTheme.typography.headlineSmall)
+                Text("${sessions.size} saved sessions", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
             }
-            Button(onClick = onNew) { Text("New group") }
+            Button(onClick = onNew) { Text("New session") }
         }
         if (error != null) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         if (sessions.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("No sessions yet.", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
-                    Text("Create a session and start adding notes.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    Text("No sessions yet.", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                    Text("Create a session and start adding notes.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
                 }
             }
         } else {
@@ -531,15 +515,15 @@ private fun SessionLibraryScreen(
                 contentPadding = PaddingValues(vertical = 12.dp)) {
                 items(sessions, key = { it.id }) { session ->
                     Card(Modifier.fillMaxWidth().clickable { onOpen(session) },
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF171F2C))) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(session.title, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
+                            Text(session.title, color = Color.White, fontWeight = FontWeight.SemiBold)
                             Text("${session.notes.size} notes · ${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(session.time))}",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                                color = Color.Gray, style = MaterialTheme.typography.labelSmall)
                             session.notes.takeLast(2).forEach { note ->
-                                Text(note.text, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, style = MaterialTheme.typography.bodySmall)
+                                Text(note.text, color = Color(0xFFE5EAF2), maxLines = 2, style = MaterialTheme.typography.bodySmall)
                             }
-                            Text("Open", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+                            Text("Open session", color = Color(0xFF93A5FF), style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
