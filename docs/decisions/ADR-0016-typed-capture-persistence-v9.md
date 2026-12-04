@@ -52,9 +52,9 @@ Classification rows and supporting evidence links reject in-place updates. A cor
 
 ## Validation boundary
 
-SQL enforces envelope and referential invariants, not the inner semantics of `payload_json`. The typed Rust constructors in ADR-0015 remain the domain validator. Before Android is allowed to write classifications, a bounded JNI/FFI validation API must construct and validate the corresponding typed Rust payload. Kotlin must not become a second source of semantic truth.
+SQL enforces envelope and referential invariants, not the inner semantics of `payload_json`. The typed Rust constructors in ADR-0015 remain the domain validator. PR #29 adds a bounded JNI/FFI validation API that constructs and validates the corresponding typed Rust payload. Kotlin must not become a second source of semantic truth.
 
-Until that API and persistence adapter are implemented, this schema is a storage foundation only. It does not fix the user's installed-app classification behavior and must not be written directly by UI code.
+The Kotlin persistence adapter, atomic write/read path and review UI are still pending. Until they exist, this schema is a storage foundation only and Compose must not write directly to it. This does not fix the user's installed-app classification behavior.
 
 ## Migration and compatibility
 
