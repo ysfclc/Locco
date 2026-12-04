@@ -45,8 +45,13 @@ def statements(version: int) -> list[str]:
 
 
 def apply(connection: sqlite3.Connection, version: int) -> None:
-    for statement in statements(version):
-        connection.execute(statement)
+    for index, statement in enumerate(statements(version)):
+        try:
+            connection.execute(statement)
+        except sqlite3.DatabaseError as error:
+            raise AssertionError(
+                f"Migration {version}, statement {index} failed: {error}\\n{statement}"
+            ) from error
 
 
 def test_fresh_install() -> None:
