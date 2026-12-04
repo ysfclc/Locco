@@ -14,6 +14,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
 import androidx.compose.foundation.shape.RoundedCornerShape
 
 /**
@@ -68,6 +70,44 @@ internal object LoccoMotion {
     const val micro = 160
     const val standard = 240
     const val emphasis = 360
+    val enter: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+    val exit: Easing = CubicBezierEasing(0.4f, 0f, 1f, 1f)
+}
+
+/** Breakpoints are expressed in dp and map to compact, medium and expanded layouts. */
+internal object LoccoBreakpoints {
+    val compactMax = 599.dp
+    val mediumMax = 839.dp
+}
+
+/** Content width and page gutters keep reading measure comfortable on large displays. */
+internal object LoccoLayout {
+    val contentMaxWidth = 720.dp
+    val compactGutter = 16.dp
+    val expandedGutter = 24.dp
+}
+
+/** Layer order for app content, sticky chrome, sheets and blocking dialogs. */
+internal object LoccoZIndex {
+    const val content = 0f
+    const val sticky = 10f
+    const val sheet = 20f
+    const val dialog = 30f
+}
+
+/** Compact density is opt-in for information-dense lists; touch targets stay >=48dp. */
+internal enum class LoccoDensityMode { Comfortable, Compact }
+
+internal data class LoccoDensity(
+    val pageGutter: androidx.compose.ui.unit.Dp,
+    val sectionGap: androidx.compose.ui.unit.Dp,
+    val rowMinHeight: androidx.compose.ui.unit.Dp,
+    val touchTarget: androidx.compose.ui.unit.Dp
+)
+
+internal fun loccoDensity(mode: LoccoDensityMode): LoccoDensity = when (mode) {
+    LoccoDensityMode.Comfortable -> LoccoDensity(20.dp, 20.dp, 64.dp, 48.dp)
+    LoccoDensityMode.Compact -> LoccoDensity(16.dp, 12.dp, 56.dp, 48.dp)
 }
 
 /** Elevation tokens, intentionally restrained for a content-first workspace. */
@@ -144,9 +184,9 @@ private val DarkPalette = LoccoPalette(
 )
 
 private val LoccoTypography = Typography(
-    displaySmall = TextStyle(fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.SemiBold),
+    displaySmall = TextStyle(fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold),
     headlineLarge = TextStyle(fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold),
-    headlineMedium = TextStyle(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold),
+    headlineMedium = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold),
     titleLarge = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold),
     titleMedium = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium),
     bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.Normal),
@@ -154,7 +194,7 @@ private val LoccoTypography = Typography(
     bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 18.sp, fontWeight = FontWeight.Normal),
     labelLarge = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold),
     labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
-    labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium)
+    labelSmall = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
 )
 
 private val LoccoShapes = Shapes(
