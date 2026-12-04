@@ -332,16 +332,12 @@ fn valid_mime_type(value: &str) -> bool {
     let Some((kind, subtype)) = value.split_once('/') else {
         return false;
     };
-    let valid_token = |part: &str| {
-        !part.is_empty()
-            && part.bytes().all(is_mime_token_byte)
-    };
+    let valid_token = |part: &str| !part.is_empty() && part.bytes().all(is_mime_token_byte);
     valid_token(kind) && valid_token(subtype) && !subtype.contains('/')
 }
 
 fn is_mime_token_byte(byte: u8) -> bool {
-    byte.is_ascii_alphanumeric()
-        || matches!(byte, 33 | 35 | 36 | 38 | 43 | 45 | 46 | 94 | 95)
+    byte.is_ascii_alphanumeric() || matches!(byte, 33 | 35 | 36 | 38 | 43 | 45 | 46 | 94 | 95)
 }
 
 fn is_sha256(value: &str) -> bool {
@@ -991,7 +987,8 @@ mod tests {
             ArtifactError::MissingDocumentContent
         );
         let document =
-            DocumentPayload::new("file.pdf", "application/pdf", Some("a".repeat(64)), None).unwrap();
+            DocumentPayload::new("file.pdf", "application/pdf", Some("a".repeat(64)), None)
+                .unwrap();
         assert_eq!(document.file_name(), "file.pdf");
     }
 
@@ -1176,7 +1173,7 @@ mod tests {
         let result = CaptureClassification::new(
             evidence_id(),
             Some(ClassificationTarget::Artifact(ArtifactPayload::Link(
-                LinkPayload::new("https://example.com", None).unwrap()
+                LinkPayload::new("https://example.com", None).unwrap(),
             ))),
             Some(ClassificationMethod::ExplicitUser),
             Some(10_000),
@@ -1189,4 +1186,3 @@ mod tests {
         );
     }
 }
- 
