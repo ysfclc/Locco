@@ -262,3 +262,9 @@ Start with **P0: inspect PR #27 and PR #28 source-level correctness at their cur
 
 - The latest governance run `47427239544` found that `versionCode` was wrapped in Markdown code ticks. The repository parser requires a plain numeric token after `versionCode:`; the PR body now uses `versionCode: 4` without code formatting.
 - A new commit is being pushed after this correction so the next synchronize event validates the current PR body.
+
+
+### 2026-12-04 — final governance re-trigger
+
+- Corrected PR evidence now uses the exact parser contract: plain `Application ID:`, numeric `versionCode: 4`, plain `versionName:`, plain `Signing identity:`, and the exact existing-app continuity assertion.
+- The branch now receives this follow-up commit after the PR-body edit. Reconcile workflow runs against the actual branch head; ignore runs whose event payload references an older head.
