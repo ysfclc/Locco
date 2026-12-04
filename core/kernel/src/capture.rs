@@ -37,7 +37,6 @@ pub enum ArtifactKind {
     Document,
 }
 
-
 const MAX_URL_BYTES: usize = 2_048;
 const MAX_FILE_NAME_BYTES: usize = 255;
 const MAX_PARTICIPANTS: usize = 32;
@@ -58,7 +57,10 @@ impl NotePayload {
         if !valid_multiline_text(&body, MAX_TEXT_BYTES) {
             return Err(ArtifactError::InvalidBody);
         }
-        if title.as_deref().is_some_and(|value| !valid_text(value, MAX_TITLE_BYTES)) {
+        if title
+            .as_deref()
+            .is_some_and(|value| !valid_text(value, MAX_TITLE_BYTES))
+        {
             return Err(ArtifactError::InvalidTitle);
         }
         Ok(Self { body, title })
@@ -86,7 +88,10 @@ impl LinkPayload {
         if !valid_http_url(&url) {
             return Err(ArtifactError::InvalidUrl);
         }
-        if title.as_deref().is_some_and(|value| !valid_text(value, MAX_ISSUER_BYTES)) {
+        if title
+            .as_deref()
+            .is_some_and(|value| !valid_text(value, MAX_TITLE_BYTES))
+        {
             return Err(ArtifactError::InvalidTitle);
         }
         Ok(Self { url, title })
@@ -124,7 +129,10 @@ impl MessagePayload {
         if !valid_multiline_text(&body, MAX_TEXT_BYTES) {
             return Err(ArtifactError::InvalidBody);
         }
-        if sender.as_deref().is_some_and(|value| !valid_text(value, MAX_ISSUER_BYTES)) {
+        if sender
+            .as_deref()
+            .is_some_and(|value| !valid_text(value, MAX_ISSUER_BYTES))
+        {
             return Err(ArtifactError::InvalidSender);
         }
         if conversation_id
@@ -198,7 +206,10 @@ impl DocumentPayload {
         if !valid_mime_type(&mime_type) {
             return Err(ArtifactError::InvalidMimeType);
         }
-        if content_hash.as_deref().is_some_and(|value| !is_sha256(value)) {
+        if content_hash
+            .as_deref()
+            .is_some_and(|value| !is_sha256(value))
+        {
             return Err(ArtifactError::InvalidContentHash);
         }
         if extracted_text
@@ -257,9 +268,15 @@ impl std::fmt::Display for ArtifactError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let message = match self {
             Self::MissingBody => "artifact requires a non-empty body",
-            Self::InvalidBody => "artifact body is oversized or contains unsupported control characters",
-            Self::InvalidTitle => "artifact title must be non-empty, bounded and contain no control characters",
-            Self::InvalidUrl => "link must be a valid HTTP(S) URL with a host and no embedded credentials",
+            Self::InvalidBody => {
+                "artifact body is oversized or contains unsupported control characters"
+            }
+            Self::InvalidTitle => {
+                "artifact title must be non-empty, bounded and contain no control characters"
+            }
+            Self::InvalidUrl => {
+                "link must be a valid HTTP(S) URL with a host and no embedded credentials"
+            }
             Self::InvalidSender => "message sender must be non-empty and bounded",
             Self::InvalidConversationId => "conversation ID must be non-empty and bounded",
             Self::InvalidParticipant => "message participant must be non-empty and bounded",
@@ -267,8 +284,12 @@ impl std::fmt::Display for ArtifactError {
             Self::DuplicateParticipant => "message participants must be unique",
             Self::InvalidFileName => "document filename must be a safe bounded name, not a path",
             Self::InvalidMimeType => "document MIME type must be a valid type/subtype token",
-            Self::InvalidContentHash => "document content hash must be a 64-character SHA-256 hex digest",
-            Self::InvalidExtractedText => "document extracted text is oversized or contains unsupported control characters",
+            Self::InvalidContentHash => {
+                "document content hash must be a 64-character SHA-256 hex digest"
+            }
+            Self::InvalidExtractedText => {
+                "document extracted text is oversized or contains unsupported control characters"
+            }
             Self::MissingDocumentContent => "document requires a content hash or extracted text",
         };
         formatter.write_str(message)
@@ -312,9 +333,11 @@ fn valid_mime_type(value: &str) -> bool {
     };
     let valid_token = |part: &str| {
         !part.is_empty()
-            && part.bytes().all(|byte| {
+            && part
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b"!#            && part.bytes().all(|byte| {
                 byte.is_ascii_alphanumeric() || b"!#$&^_.+-".contains(&byte)
-            })
+            })^_.+-".contains(&byte))
     };
     valid_token(kind) && valid_token(subtype) && !subtype.contains('/')
 }
@@ -350,9 +373,9 @@ fn valid_http_url(value: &str) -> bool {
         }
         return true;
     } else {
-        let (host, suffix) = authority
-            .rfind(':')
-            .map_or((authority, ""), |index| (&authority[..index], &authority[index..]));
+        let (host, suffix) = authority.rfind(':').map_or((authority, ""), |index| {
+            (&authority[..index], &authority[index..])
+        });
         if !valid_port_suffix(suffix) {
             return false;
         }
@@ -449,21 +472,21 @@ impl std::fmt::Display for OfferError {
             Self::MissingIssuer => "offer requires an issuer or source identity",
             Self::InvalidIssuer => {
                 "offer issuer must be non-empty, bounded and contain no control characters"
-            },
+            }
             Self::MissingDescription => "offer requires a description",
             Self::InvalidDescription => {
                 "offer description must be non-empty, bounded and contain no control characters"
-            },
+            }
             Self::MissingEvidence => "offer requires at least one immutable evidence reference",
             Self::TooManyEvidenceReferences => "offer has too many evidence references",
             Self::DuplicateEvidenceReference => "offer evidence references must be unique",
             Self::InvalidAmount => {
                 "offer amount must be a non-negative integer in minor currency units"
-            },
+            }
             Self::InvalidCurrency => "currency code must be three uppercase ASCII letters",
             Self::InvalidValidityInterval => {
                 "offer validity timestamps must be non-negative and start no later than end"
-            },
+            }
             Self::InvalidTerms => "offer terms must be bounded and contain no control characters",
         };
         formatter.write_str(message)
@@ -880,7 +903,7 @@ mod tests {
         let value = CaptureClassification::confirmed_by_user(
             evidence_id(),
             ClassificationTarget::Artifact(ArtifactPayload::Note(
-                NotePayload::new("A note body", None).unwrap()
+                NotePayload::new("A note body", None).unwrap(),
             )),
         )
         .unwrap();
@@ -939,13 +962,8 @@ mod tests {
         assert_eq!(message.sender(), Some("Alice"));
         assert_eq!(message.participants().len(), 2);
         assert_eq!(
-            MessagePayload::new(
-                "Hello",
-                None,
-                None,
-                vec!["Alice".into(), "Alice".into()]
-            )
-            .unwrap_err(),
+            MessagePayload::new("Hello", None, None, vec!["Alice".into(), "Alice".into()])
+                .unwrap_err(),
             ArtifactError::DuplicateParticipant
         );
     }
@@ -953,26 +971,25 @@ mod tests {
     #[test]
     fn document_payload_requires_safe_metadata_and_content() {
         assert_eq!(
-            DocumentPayload::new("../secret.pdf", "application/pdf", Some("a".repeat(64)), None)
-                .unwrap_err(),
+            DocumentPayload::new(
+                "../secret.pdf",
+                "application/pdf",
+                Some("a".repeat(64)),
+                None
+            )
+            .unwrap_err(),
             ArtifactError::InvalidFileName
         );
         assert_eq!(
-            DocumentPayload::new("file.pdf", "not-a-mime", Some("a".repeat(64)), None)
-                .unwrap_err(),
+            DocumentPayload::new("file.pdf", "not-a-mime", Some("a".repeat(64)), None).unwrap_err(),
             ArtifactError::InvalidMimeType
         );
         assert_eq!(
             DocumentPayload::new("file.pdf", "application/pdf", None, None).unwrap_err(),
             ArtifactError::MissingDocumentContent
         );
-        let document = DocumentPayload::new(
-            "file.pdf",
-            "application/pdf",
-            Some("a".repeat(64)),
-            None,
-        )
-        .unwrap();
+        let document =
+            DocumentPayload::new("file.pdf", "application/pdf", Some("a".repeat(64)), None).unwrap();
         assert_eq!(document.file_name(), "file.pdf");
     }
 
@@ -1109,7 +1126,7 @@ mod tests {
         let missing_confidence = CaptureClassification::new(
             evidence_id(),
             Some(ClassificationTarget::Artifact(ArtifactPayload::Message(
-                MessagePayload::new("A real message", None, None, vec![]).unwrap()
+                MessagePayload::new("A real message", None, None, vec![]).unwrap(),
             ))),
             Some(ClassificationMethod::DeterministicRule),
             None,
@@ -1124,7 +1141,7 @@ mod tests {
         let invalid_confidence = CaptureClassification::suggestion(
             evidence_id(),
             ClassificationTarget::Artifact(ArtifactPayload::Message(
-                MessagePayload::new("A real message", None, None, vec![]).unwrap()
+                MessagePayload::new("A real message", None, None, vec![]).unwrap(),
             )),
             ClassificationMethod::ModelSuggestion,
             10_001,
