@@ -11,6 +11,7 @@ const MAX_REASON_BYTES: usize = 1_024;
 const MAX_TEXT_BYTES: usize = 4_096;
 const MAX_ISSUER_BYTES: usize = 512;
 const MAX_SCHEMA_VERSION: u16 = 1;
+const OFFER_SCHEMA_VERSION: u16 = 1;
 const MAX_CONFIDENCE_BASIS_POINTS: u16 = 10_000;
 const MAX_OFFER_EVIDENCE: usize = 16;
 
@@ -103,7 +104,7 @@ impl std::fmt::Display for OfferError {
             Self::TooManyEvidenceReferences => "offer has too many evidence references",
             Self::DuplicateEvidenceReference => "offer evidence references must be unique",
             Self::InvalidAmount => "offer amount must be a non-negative integer in minor currency units",
-            Self::InvalidCurrency => "currency must be a three-letter uppercase ISO-4217 code",
+            Self::InvalidCurrency => "currency code must be three uppercase ASCII letters",
             Self::InvalidValidityInterval => "offer validity timestamps must be non-negative and start no later than end",
             Self::InvalidTerms => "offer terms must be bounded and contain no control characters",
         };
@@ -117,6 +118,7 @@ impl std::error::Error for OfferError {}
 /// own typed fields before a source adapter may claim a more specific offer schema.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct OfferPayload {
+    schema_version: u16,
     issuer: String,
     description: String,
     evidence_ids: Vec<RecordId>,
@@ -174,6 +176,7 @@ impl OfferPayload {
         }
 
         Ok(Self {
+            schema_version: OFFER_SCHEMA_VERSION,
             issuer,
             description,
             evidence_ids,
@@ -182,6 +185,10 @@ impl OfferPayload {
             valid_until,
             terms,
         })
+    }
+
+    pub fn schema_version(&self) -> u16 {
+        self.schema_version
     }
 
     pub fn issuer(&self) -> &str {
@@ -212,6 +219,7 @@ impl OfferPayload {
 fn valid_text(value: &str, max_bytes: usize) -> bool {
     !value.trim().is_empty()
         && value.len() <= max_bytes
+        && value.trim() == value
         && !value.chars().any(char::is_control)
 }
 
@@ -517,6 +525,7 @@ mod tests {
         let offer = valid_offer();
         assert_eq!(offer.value().unwrap().amount_minor(), 2_500);
         assert_eq!(offer.value().unwrap().currency(), "PLN");
+        assert_eq!(offer.schema_version(), 1);
     }
 
     #[test]
