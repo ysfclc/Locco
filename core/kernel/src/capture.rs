@@ -435,7 +435,7 @@ impl CaptureClassification {
                     {
                         return Err(ClassificationError::ModelSuggestionCannotBeConfirmed);
                     }
-                    if matches!(self.target, Some(ClassificationTarget::Offer(_)))
+                    if matches!(self.target.as_ref(), Some(ClassificationTarget::Offer(_)))
                         && self.review_state == ReviewState::Confirmed
                     {
                         return Err(ClassificationError::OfferRequiresExplicitConfirmation);
