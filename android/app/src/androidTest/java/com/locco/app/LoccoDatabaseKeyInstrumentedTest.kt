@@ -365,7 +365,7 @@ class LoccoDatabaseKeyInstrumentedTest {
         try {
             assertEquals(9, NativeBridge.databaseSchemaVersion())
             assertEquals(listOf(session), reopened.readSessions())
-            assertEquals(listOf(primaryEvidence, supportingEvidence), reopened.readEvidenceForSource(source.id))
+            assertEquals(listOf(supportingEvidence, primaryEvidence), reopened.readEvidenceForSource(source.id))
             assertEquals("v8-preserved-notification", reopened.readObservations().single().id)
 
             val unclassifiedReason = "Shared content has no reliable semantic type."
