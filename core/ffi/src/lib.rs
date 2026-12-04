@@ -163,7 +163,7 @@ mod tests {
             );
             assert_eq!(output, sql.as_bytes());
             assert_eq!(
-                locco_migration_statement_copy(9, 0, output.as_mut_ptr(), output.len()),
+                locco_migration_statement_copy(10, 0, output.as_mut_ptr(), output.len()),
                 -1
             );
             assert_eq!(
