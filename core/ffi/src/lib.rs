@@ -408,6 +408,138 @@ mod tests {
     use super::*;
 
     #[test]
+    fn ffi_accepts_explicit_note_and_unclassified_review_without_coercion() {
+        assert!(validate_capture_classification_fields(
+            "evidence-note",
+            Some("note"),
+            &[Some("A real note body".to_owned()), None],
+            Some("explicit_user"),
+            -1,
+            "confirmed",
+            None,
+        )
+        .is_ok());
+
+        assert!(validate_capture_classification_fields(
+            "evidence-share",
+            None,
+            &[],
+            None,
+            -1,
+            "needs_review",
+            Some("Shared text has no reliable semantic type.".to_owned()),
+        )
+        .is_ok());
+    }
+
+    #[test]
+    fn ffi_rejects_invalid_link_and_unknown_target_kind() {
+        assert!(validate_capture_classification_fields(
+            "evidence-link",
+            Some("link"),
+            &[Some("file:///etc/passwd".to_owned()), None],
+            Some("explicit_user"),
+            -1,
+            "confirmed",
+            None,
+        )
+        .is_err());
+
+        assert!(validate_capture_classification_fields(
+            "evidence-unknown",
+            Some("generic"),
+            &[],
+            Some("explicit_user"),
+            -1,
+            "confirmed",
+            None,
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn ffi_requires_user_confirmation_for_offer_and_valid_money_pair() {
+        let offer_fields = vec![
+            Some("Provider".to_owned()),
+            Some("A bounded offer description".to_owned()),
+            Some("1299".to_owned()),
+            Some("PLN".to_owned()),
+            None,
+            None,
+            None,
+        ];
+        assert!(validate_capture_classification_fields(
+            "evidence-offer",
+            Some("offer"),
+            &offer_fields,
+            Some("model_suggestion"),
+            9200,
+            "needs_review",
+            Some("Candidate requires explicit user confirmation.".to_owned()),
+        )
+        .is_ok());
+
+        assert!(validate_capture_classification_fields(
+            "evidence-offer",
+            Some("offer"),
+            &offer_fields,
+            Some("model_suggestion"),
+            9200,
+            "confirmed",
+            None,
+        )
+        .is_err());
+
+        let mut incomplete_money = offer_fields;
+        incomplete_money[3] = None;
+        assert!(validate_capture_classification_fields(
+            "evidence-offer",
+            Some("offer"),
+            &incomplete_money,
+            Some("explicit_user"),
+            -1,
+            "confirmed",
+            None,
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn ffi_validates_message_participants_and_document_payload() {
+        assert!(validate_capture_classification_fields(
+            "evidence-message",
+            Some("message"),
+            &[
+                Some("A message body".to_owned()),
+                Some("Sender".to_owned()),
+                None,
+                Some("Participant".to_owned()),
+            ],
+            Some("explicit_user"),
+            -1,
+            "confirmed",
+            None,
+        )
+        .is_ok());
+
+        assert!(validate_capture_classification_fields(
+            "evidence-document",
+            Some("document"),
+            &[
+                Some("report.pdf".to_owned()),
+                Some("application/pdf".to_owned()),
+                Some(format!("sha256:{}", "a".repeat(64))),
+                None,
+            ],
+            Some("explicit_user"),
+            -1,
+            "confirmed",
+            None,
+        )
+        .is_ok());
+    }
+
+    #[test]
     fn c_abi_exposes_versioned_migrations() {
         assert_eq!(locco_abi_version(), 2);
         assert_eq!(locco_schema_version(), 9);
