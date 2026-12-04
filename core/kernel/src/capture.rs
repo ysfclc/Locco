@@ -40,6 +40,7 @@ pub enum ArtifactKind {
 const MAX_URL_BYTES: usize = 2_048;
 const MAX_FILE_NAME_BYTES: usize = 255;
 const MAX_PARTICIPANTS: usize = 32;
+const MAX_CONVERSATION_ID_BYTES: usize = 128;
 
 /// A user-authored note has a validated body and optional title.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -137,7 +138,7 @@ impl MessagePayload {
         }
         if conversation_id
             .as_deref()
-            .is_some_and(|value| !valid_text(value, MAX_ID_BYTES))
+            .is_some_and(|value| !valid_text(value, MAX_CONVERSATION_ID_BYTES))
         {
             return Err(ArtifactError::InvalidConversationId);
         }
