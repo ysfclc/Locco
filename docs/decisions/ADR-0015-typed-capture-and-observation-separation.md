@@ -45,7 +45,7 @@ Each artifact has its own payload schema and validators. A generic text blob is 
 - transaction
 - event
 
-These are stable, connectable domain objects. They require a registered, versioned schema and evidence references. They are not created merely because a notification or screen was observed.
+These are stable, connectable domain objects. They require a registered, versioned schema and evidence references. They are not created merely because a notification or screen was observed. The legacy Rust EntityRecord still exposes a free-form kind string, but code search found no production call site outside its own tests; it is a compatibility scaffold, not an approved path for new writes. New domain-entity writes must use a validated typed payload and schema registration rather than that free-form field.
 
 **Observation kinds**
 - notification_received
