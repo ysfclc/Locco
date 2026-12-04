@@ -662,16 +662,44 @@ impl std::error::Error for ClassificationError {}
 /// entity type. Model suggestions are never confirmed by construction.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CaptureClassification {
-    pub evidence_id: RecordId,
-    pub schema_version: u16,
-    pub target: Option<ClassificationTarget>,
-    pub method: Option<ClassificationMethod>,
-    pub confidence_basis_points: Option<u16>,
-    pub review_state: ReviewState,
-    pub reason: Option<String>,
+    evidence_id: RecordId,
+    schema_version: u16,
+    target: Option<ClassificationTarget>,
+    method: Option<ClassificationMethod>,
+    confidence_basis_points: Option<u16>,
+    review_state: ReviewState,
+    reason: Option<String>,
 }
 
 impl CaptureClassification {
+    pub fn evidence_id(&self) -> &RecordId {
+        &self.evidence_id
+    }
+
+    pub fn schema_version(&self) -> u16 {
+        self.schema_version
+    }
+
+    pub fn target(&self) -> Option<&ClassificationTarget> {
+        self.target.as_ref()
+    }
+
+    pub fn method(&self) -> Option<ClassificationMethod> {
+        self.method
+    }
+
+    pub fn confidence_basis_points(&self) -> Option<u16> {
+        self.confidence_basis_points
+    }
+
+    pub fn review_state(&self) -> ReviewState {
+        self.review_state
+    }
+
+    pub fn reason(&self) -> Option<&str> {
+        self.reason.as_deref()
+    }
+
     pub fn new(
         evidence_id: RecordId,
         target: Option<ClassificationTarget>,
