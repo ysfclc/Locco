@@ -639,6 +639,9 @@ impl std::fmt::Display for ClassificationError {
             },
             Self::ModelSuggestionCannotBeConfirmed => {
                 "a model suggestion must be reviewed before confirmation"
+            }
+            Self::OfferRequiresExplicitConfirmation => {
+                "an offer requires explicit user confirmation until source-specific precision is validated"
             },
             Self::ReviewReasonRequired => {
                 "items needing review or rejected classifications require a reason"
