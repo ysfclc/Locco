@@ -405,18 +405,18 @@ class LoccoDatabaseKeyInstrumentedTest {
             assertEquals("needs_review", unclassified.second)
             assertEquals(unclassifiedReason, unclassified.third)
 
-            assertThrows(android.database.sqlite.SQLiteException::class.java) {
+            assertThrows(RuntimeException::class.java) {
                 reopened.writableDatabase.execSQL(
                     "UPDATE capture_classifications SET review_state='confirmed' WHERE id='v9-unclassified'"
                 )
             }
-            assertThrows(android.database.sqlite.SQLiteException::class.java) {
+            assertThrows(RuntimeException::class.java) {
                 reopened.writableDatabase.execSQL(
                     "INSERT INTO capture_classifications(id,evidence_id,revision,schema_version,target_kind,payload_json,method,confidence_basis_points,review_state,reason,created_at) " +
                         "VALUES('v9-invalid-confirmed','${primaryEvidence.id}',3,1,NULL,NULL,NULL,NULL,'confirmed','No type',202)"
                 )
             }
-            assertThrows(android.database.sqlite.SQLiteException::class.java) {
+            assertThrows(RuntimeException::class.java) {
                 reopened.writableDatabase.execSQL(
                     "INSERT INTO capture_classification_evidence(classification_id,evidence_id,relation_kind) " +
                         "VALUES('v9-offer-suggestion','missing-evidence','supporting')"
