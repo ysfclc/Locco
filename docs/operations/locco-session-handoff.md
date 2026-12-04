@@ -238,3 +238,10 @@ Start with **P0: inspect PR #27 and PR #28 source-level correctness at their cur
 - #24 and #25 remain open. The reported offer-classification root cause remains unverified.
 - GitHub reports main branch protection disabled. Local `/testbed` unavailable in this execution environment.
 - No PR merged, no APK released, and no physical-device verification claimed.
+
+
+### 2026-12-04 — handoff PR governance correction
+
+- First PR #31 change-governance run `47426898574` failed at the mandatory PR-evidence step. The 27 governance-validator unit tests and agent-library validator passed; the PR description was missing the repository's required change-contract sections and baseline/identity/feedback assertions.
+- This is a PR-description contract failure, not an application test failure. Correct the PR body to include all mandatory evidence sections and push this session-log update to trigger exact-head CI again.
+- Security/policy workflow was still in progress when this entry was written. Re-check the exact latest PR head before reporting final status.
