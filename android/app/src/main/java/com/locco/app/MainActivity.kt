@@ -309,7 +309,6 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
                             sessionError = sessionError,
                             isSaving = isSaving,
                             onSave = ::saveCapture,
-                            onNewSession = ::createSession,
                             onOpenSessions = { selectedTab = LoccoTab.Library },
                             onViewTimeline = { selectedTab = LoccoTab.Home }
                         )
@@ -374,7 +373,6 @@ private fun CaptureScreen(
     sessionError: String?,
     isSaving: Boolean,
     onSave: () -> Unit,
-    onNewSession: () -> Unit,
     onOpenSessions: () -> Unit,
     onViewTimeline: () -> Unit
 ) {
@@ -429,13 +427,13 @@ private fun CaptureScreen(
         if (error != null) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         if (sessionError != null) Text(sessionError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onViewTimeline) { Text("Evidence") }
+            TextButton(onClick = onViewTimeline) { Text("View recent captures") }
             Spacer(Modifier.weight(1f))
             Button(onClick = onSave, enabled = text.isNotBlank() && !isSaving && error == null) {
                 Text(if (isSaving) "Saving…" else "Save to Locco")
             }
         }
-        Text("Each note is stored in its session and linked to encrypted source evidence.",
+        Text("Your original text stays linked to its source.",
             color = Color.Gray, style = MaterialTheme.typography.labelSmall,
             modifier = Modifier.align(Alignment.CenterHorizontally))
     }
