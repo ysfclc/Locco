@@ -267,6 +267,7 @@ pub enum ClassificationError {
     ConfidenceRequired,
     ConfidenceForbidden,
     ModelSuggestionCannotBeConfirmed,
+    OfferRequiresExplicitConfirmation,
     ReviewReasonRequired,
     InvalidReviewReason,
 }
@@ -434,6 +435,11 @@ impl CaptureClassification {
                     {
                         return Err(ClassificationError::ModelSuggestionCannotBeConfirmed);
                     }
+                    if matches!(self.target, Some(ClassificationTarget::Offer(_)))
+                        && self.review_state == ReviewState::Confirmed
+                    {
+                        return Err(ClassificationError::OfferRequiresExplicitConfirmation);
+                    }
                 }
             },
             (None, Some(_)) | (Some(_), None) => {
@@ -573,6 +579,22 @@ mod tests {
 
         assert_eq!(value.review_state, ReviewState::NeedsReview);
         assert!(matches!(value.target, Some(ClassificationTarget::Offer(_))));
+    }
+
+    #[test]
+    fn structured_offer_requires_explicit_user_confirmation() {
+        let result = CaptureClassification::new(
+            evidence_id(),
+            Some(ClassificationTarget::Offer(valid_offer())),
+            Some(ClassificationMethod::StructuredSource),
+            Some(10_000),
+            ReviewState::Confirmed,
+            None,
+        );
+        assert_eq!(
+            result.unwrap_err(),
+            ClassificationError::OfferRequiresExplicitConfirmation
+        );
     }
 
     #[test]
