@@ -447,6 +447,23 @@ class LoccoDatabaseKeyInstrumentedTest {
                 }
             }
             assertEquals(listOf(null to "needs_review", "offer" to "needs_review"), rows)
+            val storedOfferPayload = afterProcessRestart.readableDatabase.rawQuery(
+                "SELECT payload_json FROM capture_classifications WHERE id='v9-offer-suggestion'",
+                null
+            ).use { cursor ->
+                check(cursor.moveToFirst())
+                cursor.getString(0)
+            }
+            assertTrue(storedOfferPayload.contains(offerSentinel))
+            val supportingIds = afterProcessRestart.readableDatabase.rawQuery(
+                "SELECT evidence_id FROM capture_classification_evidence WHERE classification_id='v9-offer-suggestion'",
+                null
+            ).use { cursor ->
+                buildList {
+                    while (cursor.moveToNext()) add(cursor.getString(0))
+                }
+            }
+            assertEquals(listOf(supportingEvidence.id), supportingIds)
             assertEquals(2, afterProcessRestart.readEvidenceForSource(source.id).size)
         } finally {
             afterProcessRestart.close()
