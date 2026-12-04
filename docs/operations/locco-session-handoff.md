@@ -268,3 +268,10 @@ Start with **P0: inspect PR #27 and PR #28 source-level correctness at their cur
 
 - Corrected PR evidence now uses the exact parser contract: plain `Application ID:`, numeric `versionCode: 4`, plain `versionName:`, plain `Signing identity:`, and the exact existing-app continuity assertion.
 - The branch now receives this follow-up commit after the PR-body edit. Reconcile workflow runs against the actual branch head; ignore runs whose event payload references an older head.
+
+
+### 2026-12-04 — narrow PR feedback references to canonical records
+
+- Governance run `47427353125` passed the mandatory PR evidence contract but failed linked-issue validation because the PR feedback section also listed #7, whose canonical issue title prefix is LOC-0004 rather than LOC-0007.
+- The PR feedback section now contains only the correctly paired canonical records LOC-0024/#24 and LOC-0025/#25. Broader issues #7 and #15 remain linked in this handoff's task context, outside the PR validator's feedback-record list.
+- Trigger a fresh validation against the new head; do not weaken the issue-title validator.
