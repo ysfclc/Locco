@@ -388,6 +388,15 @@ def test_v8_to_v9_capture_classifications_are_typed_and_append_only() -> None:
         "INSERT INTO capture_classification_evidence(classification_id,evidence_id,relation_kind) "
         "VALUES('class-offer-candidate','ev-support','supporting')"
     )
+    try:
+        connection.execute(
+            "INSERT INTO capture_classification_evidence(classification_id,evidence_id,relation_kind) "
+            "VALUES('class-offer-candidate','ev-primary','supporting')"
+        )
+    except sqlite3.IntegrityError:
+        pass
+    else:
+        raise AssertionError("Primary evidence was incorrectly duplicated as a supporting reference")
 
     assert connection.execute(
         "SELECT review_state,target_kind,method FROM capture_classifications WHERE id='class-unclassified'"
