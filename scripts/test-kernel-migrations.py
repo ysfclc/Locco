@@ -398,16 +398,21 @@ def test_v8_to_v9_capture_classifications_are_typed_and_append_only() -> None:
 
     invalid_rows = [
         # A structured offer cannot become confirmed without an explicit user choice.
-        ("bad-structured-offer", "ev-primary", 1, 1, "offer", "{}", "structured_source", 10000, "confirmed", None, 22),
+        ("bad-structured-offer", "ev-invalid-1", 1, 1, "offer", "{}", "structured_source", 10000, "confirmed", None, 22),
         # A model suggestion cannot self-confirm.
-        ("bad-model-confirm", "ev-primary", 3, 1, "note", "{}", "model_suggestion", 9000, "confirmed", None, 23),
+        ("bad-model-confirm", "ev-invalid-2", 1, 1, "note", "{}", "model_suggestion", 9000, "confirmed", None, 23),
         # Unclassified is not a confirmed catch-all.
-        ("bad-unclassified", "ev-primary", 4, 1, None, None, None, None, "confirmed", "No type", 24),
+        ("bad-unclassified", "ev-invalid-3", 1, 1, None, None, None, None, "confirmed", "No type", 24),
         # Explicit user intent must not carry a fabricated confidence score.
-        ("bad-user-confidence", "ev-primary", 5, 1, "note", "{}", "explicit_user", 10000, "confirmed", None, 25),
+        ("bad-user-confidence", "ev-invalid-4", 1, 1, "note", "{}", "explicit_user", 10000, "confirmed", None, 25),
         # Every pending/rejected item must explain why it needs review.
-        ("bad-no-reason", "ev-primary", 6, 1, "message", "{}", "structured_source", 9000, "needs_review", None, 26),
+        ("bad-no-reason", "ev-invalid-5", 1, 1, "message", "{}", "structured_source", 9000, "needs_review", None, 26),
     ]
+    for index in range(1, 6):
+        connection.execute(
+            "INSERT INTO evidence(id,source_id,excerpt,content_hash,captured_at) VALUES(?,?,?,?,?)",
+            (f"ev-invalid-{index}", "src-v9", f"invalid fixture {index}", None, 30 + index),
+        )
     for row in invalid_rows:
         try:
             connection.execute(
@@ -429,16 +434,24 @@ def test_v8_to_v9_capture_classifications_are_typed_and_append_only() -> None:
     else:
         raise AssertionError("Classification evidence accepted a missing evidence record")
 
-    for table, identifier in [
-        ("capture_classifications", "class-unclassified"),
-        ("capture_classification_evidence", "class-offer-candidate"),
-    ]:
-        try:
-            connection.execute(f"UPDATE {table} SET created_at=999 WHERE rowid=(SELECT rowid FROM {table} LIMIT 1)")
-        except sqlite3.DatabaseError:
-            pass
-        else:
-            raise AssertionError(f"{table} allowed in-place mutation")
+    try:
+        connection.execute(
+            "UPDATE capture_classifications SET review_state='confirmed' WHERE id='class-unclassified'"
+        )
+    except sqlite3.DatabaseError:
+        pass
+    else:
+        raise AssertionError("Capture classification allowed in-place mutation")
+
+    try:
+        connection.execute(
+            "UPDATE capture_classification_evidence SET relation_kind='supporting' "
+            "WHERE classification_id='class-offer-candidate' AND evidence_id='ev-support'"
+        )
+    except sqlite3.DatabaseError:
+        pass
+    else:
+        raise AssertionError("Classification evidence link allowed in-place mutation")
 
     # A correction is a new revision; the original interpretation remains inspectable.
     connection.execute(
