@@ -108,12 +108,12 @@ An offer schema must require:
 - a non-empty issuer/source identity;
 - a non-empty offer description;
 - at least one immutable evidence reference;
-- a typed offer subtype/schema identifier and version;
-- optional value represented as integer minor units plus ISO-4217 currency (never an unlabelled float);
+- the versioned generic offer schema (V1); source-specific subtype schemas are separate future extensions;
+- optional value represented as integer minor units plus a three-letter uppercase currency code (never an unlabelled float); current validation checks code syntax, not full ISO-4217 membership or currency-specific minor-unit metadata;
 - optional validity interval with start <= end;
 - optional terms and source-specific typed fields.
 
-A ride offer must not be considered complete when its source exposes important facts such as amount, pickup and destination but the extractor silently drops them. Source-specific extensions must declare their fields, validators, required/optional status and provenance. Until the relevant schema is registered and validated, the candidate remains needs_review.
+A ride offer must not be considered complete when its source exposes important facts such as amount, pickup and destination but the extractor silently drops them. The current generic schema does not yet include ride-specific pickup/destination fields or source-specific subtypes. Source-specific extensions must declare their fields, validators, required/optional status and provenance before they can be used. Until the relevant schema is registered and validated, the candidate remains needs_review.
 
 ### 6. Source truth and user trust
 
@@ -126,9 +126,9 @@ A ride offer must not be considered complete when its source exposes important f
 
 ## Implementation boundary in this change
 
-The Rust kernel adds the typed classification envelope and unit tests for its invariants. This is a domain contract only. It is not yet wired to Android capture, SQL persistence, FFI, the review queue or the UI. No claim is made that the installed-app offer behavior is fixed by this change.
+The Rust kernel adds validated note, link, message and document payloads; a minimal versioned offer payload; and the typed classification envelope with unit tests for their invariants. This is a domain contract only. It is not yet wired to Android capture, SQL persistence, FFI, the review queue or the UI. No claim is made that the installed-app offer behavior is fixed by this change.
 
-The current Android schema is version 8. Any persistence implementation requires a new Rust-owned additive migration, migration tests against populated encrypted v8 data, and an in-place upgrade test. No reset, destructive rewrite or silent relabeling is permitted.
+The current Android schema is version 8. Any persistence implementation requires a new Rust-owned additive migration, migration tests against populated encrypted v8 data, and an in-place upgrade test. The generic offer currency validator currently checks only three uppercase ASCII letters; full ISO-4217 membership and currency minor-unit metadata require a versioned registry. No reset, destructive rewrite or silent relabeling is permitted.
 
 ## Verification and release gates
 
