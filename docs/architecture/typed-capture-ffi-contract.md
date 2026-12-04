@@ -52,4 +52,4 @@ For offers, `amount_minor` and `currency` must either both be present or both be
 
 ## Known limitation
 
-The JNI validator is a validation boundary only. The Kotlin classification record model, SQLCipher write/read adapter, atomic evidence linking and review UI are separate dependent work. Do not write to schema v9 directly from Compose until that adapter is available.
+The JNI validator is a validation boundary only. PR #30 adds the Kotlin typed classification model and SQLCipher write/read adapter; it validates before writes, persists the classification and supporting evidence atomically, appends corrections as revisions, and revalidates records when reading. The capture composer and review UI are still separate dependent work. Compose must call the adapter and must never write to schema v9 directly.
