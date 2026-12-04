@@ -256,3 +256,9 @@ Start with **P0: inspect PR #27 and PR #28 source-level correctness at their cur
 ### 2026-12-04 — align PR evidence with exact governance parser
 
 - Inspected `scripts/check_change_contract.py` after the latest failure. It requires the four Android identity fields as exact `Label: value` lines and the exact continuity assertion text. The PR body has now been corrected to match those checks, and a new branch commit will trigger validation against the corrected event payload.
+
+
+### 2026-12-04 — versionCode parser formatting correction
+
+- The latest governance run `47427239544` found that `versionCode` was wrapped in Markdown code ticks. The repository parser requires a plain numeric token after `versionCode:`; the PR body now uses `versionCode: 4` without code formatting.
+- A new commit is being pushed after this correction so the next synchronize event validates the current PR body.
