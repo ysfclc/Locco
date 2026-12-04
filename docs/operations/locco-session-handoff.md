@@ -245,3 +245,9 @@ Start with **P0: inspect PR #27 and PR #28 source-level correctness at their cur
 - First PR #31 change-governance run `47426898574` failed at the mandatory PR-evidence step. The 27 governance-validator unit tests and agent-library validator passed; the PR description was missing the repository's required change-contract sections and baseline/identity/feedback assertions.
 - This is a PR-description contract failure, not an application test failure. Correct the PR body to include all mandatory evidence sections and push this session-log update to trigger exact-head CI again.
 - Security/policy workflow was still in progress when this entry was written. Re-check the exact latest PR head before reporting final status.
+
+
+### 2026-12-04 — stale event payload on second governance run
+
+- The second change-governance run `47427012658` still evaluated the original PR body from the earlier synchronize event. The updated PR body was saved after that event had already been created, so the run's `PR_BODY` environment remained stale and the same missing-section errors repeated.
+- A further branch commit is being pushed after the PR-body correction to force a new synchronize event with the corrected evidence. This is a workflow/event-ordering observation, not a validator defect.
