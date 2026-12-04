@@ -242,7 +242,7 @@ class LoccoDatabaseKeyInstrumentedTest {
     }
 
     @Test
-    fun schemaV7ToV8UpgradePreservesExistingRowsAndStoresEncryptedUiEvidence() {
+    fun schemaV7ToV9UpgradePreservesExistingRowsAndStoresEncryptedUiEvidence() {
         val session = Session(
             "v7-preserved-session", "Legacy session", 100L,
             listOf(Note("v7-preserved-note", "Keep this existing note", 101L))
@@ -263,7 +263,9 @@ class LoccoDatabaseKeyInstrumentedTest {
                 content = oldNotificationContent
             )
             // Recreate a genuine schema-v7 starting point: keep every v7 row but
-            // remove only the additive v8 table and restore SQLite's user_version.
+            // remove additive v8 and v9 tables before restoring SQLite's user_version.
+            first.writableDatabase.execSQL("DROP TABLE capture_classification_evidence")
+            first.writableDatabase.execSQL("DROP TABLE capture_classifications")
             first.writableDatabase.execSQL("DROP TABLE app_ui_observations")
             first.writableDatabase.execSQL("PRAGMA user_version=7")
         } finally {
