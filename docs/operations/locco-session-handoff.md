@@ -251,3 +251,8 @@ Start with **P0: inspect PR #27 and PR #28 source-level correctness at their cur
 
 - The second change-governance run `47427012658` still evaluated the original PR body from the earlier synchronize event. The updated PR body was saved after that event had already been created, so the run's `PR_BODY` environment remained stale and the same missing-section errors repeated.
 - A further branch commit is being pushed after the PR-body correction to force a new synchronize event with the corrected evidence. This is a workflow/event-ordering observation, not a validator defect.
+
+
+### 2026-12-04 — align PR evidence with exact governance parser
+
+- Inspected `scripts/check_change_contract.py` after the latest failure. It requires the four Android identity fields as exact `Label: value` lines and the exact continuity assertion text. The PR body has now been corrected to match those checks, and a new branch commit will trigger validation against the corrected event payload.
