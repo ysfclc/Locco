@@ -326,6 +326,134 @@ class LoccoDatabaseKeyInstrumentedTest {
     }
 
     @Test
+    fun schemaV8ToV9UpgradePreservesDataAndStoresAppendOnlyClassificationsEncrypted() {
+        val session = Session(
+            "v8-preserved-session", "Before typed capture", 100L,
+            listOf(Note("v8-preserved-note", "Keep this existing note", 101L))
+        )
+        val source = SourceEntry(
+            "v8-preserved-source", "android_share", null, "Shared content", 102L
+        )
+        val primaryEvidence = EvidenceEntry(
+            "v8-primary-evidence", source.id, "Ambiguous shared content", null, 103L
+        )
+        val supportingEvidence = EvidenceEntry(
+            "v8-supporting-evidence", source.id, "Supporting source excerpt", null, 104L
+        )
+
+        val first = LoccoDatabase.create(context)
+        try {
+            first.replaceSessions(listOf(session))
+            first.storeSourceWithEvidence(source, primaryEvidence)
+            first.insertEvidence(supportingEvidence)
+            first.recordNotificationObservation(
+                id = "v8-preserved-notification",
+                dedupeKey = "d".repeat(64),
+                sourcePackage = "com.locco.migration.fixture",
+                occurredAt = 105L,
+                receivedAt = 106L,
+                category = "message"
+            )
+            first.writableDatabase.execSQL("DROP TABLE capture_classification_evidence")
+            first.writableDatabase.execSQL("DROP TABLE capture_classifications")
+            first.writableDatabase.execSQL("PRAGMA user_version=8")
+        } finally {
+            first.close()
+        }
+
+        val reopened = LoccoDatabase.create(context)
+        try {
+            assertEquals(9, NativeBridge.databaseSchemaVersion())
+            assertEquals(listOf(session), reopened.readSessions())
+            assertEquals(listOf(primaryEvidence, supportingEvidence), reopened.readEvidenceForSource(source.id))
+            assertEquals("v8-preserved-notification", reopened.readObservations().single().id)
+
+            val unclassifiedReason = "Shared content has no reliable semantic type."
+            reopened.writableDatabase.execSQL(
+                "INSERT INTO capture_classifications(id,evidence_id,revision,schema_version,target_kind,payload_json,method,confidence_basis_points,review_state,reason,created_at) " +
+                    "VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                arrayOf(
+                    "v9-unclassified", primaryEvidence.id, 1, 1, null, null, null, null,
+                    "needs_review", unclassifiedReason, 200L
+                )
+            )
+
+            val offerSentinel = "V9_TYPED_OFFER_PAYLOAD_SENTINEL_83f2"
+            val offerJson = """{"issuer":"Provider","description":"A specific offer $offerSentinel","evidence_ids":["${primaryEvidence.id}","${supportingEvidence.id}"]}"""
+            reopened.writableDatabase.execSQL(
+                "INSERT INTO capture_classifications(id,evidence_id,revision,schema_version,target_kind,payload_json,method,confidence_basis_points,review_state,reason,created_at) " +
+                    "VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                arrayOf(
+                    "v9-offer-suggestion", primaryEvidence.id, 2, 1, "offer", offerJson,
+                    "model_suggestion", 9200, "needs_review",
+                    "Candidate requires explicit user confirmation.", 201L
+                )
+            )
+            reopened.writableDatabase.execSQL(
+                "INSERT INTO capture_classification_evidence(classification_id,evidence_id,relation_kind) VALUES(?,?,?)",
+                arrayOf("v9-offer-suggestion", supportingEvidence.id, "supporting")
+            )
+
+            val unclassified = reopened.readableDatabase.rawQuery(
+                "SELECT target_kind,review_state,reason FROM capture_classifications WHERE id='v9-unclassified'",
+                null
+            ).use { cursor ->
+                check(cursor.moveToFirst())
+                Triple(if (cursor.isNull(0)) null else cursor.getString(0), cursor.getString(1), cursor.getString(2))
+            }
+            assertEquals(null, unclassified.first)
+            assertEquals("needs_review", unclassified.second)
+            assertEquals(unclassifiedReason, unclassified.third)
+
+            assertThrows(android.database.sqlite.SQLiteException::class.java) {
+                reopened.writableDatabase.execSQL(
+                    "UPDATE capture_classifications SET review_state='confirmed' WHERE id='v9-unclassified'"
+                )
+            }
+            assertThrows(android.database.sqlite.SQLiteException::class.java) {
+                reopened.writableDatabase.execSQL(
+                    "INSERT INTO capture_classifications(id,evidence_id,revision,schema_version,target_kind,payload_json,method,confidence_basis_points,review_state,reason,created_at) " +
+                        "VALUES('v9-invalid-confirmed','${primaryEvidence.id}',3,1,NULL,NULL,NULL,NULL,'confirmed','No type',202)"
+                )
+            }
+            assertThrows(android.database.sqlite.SQLiteException::class.java) {
+                reopened.writableDatabase.execSQL(
+                    "INSERT INTO capture_classification_evidence(classification_id,evidence_id,relation_kind) " +
+                        "VALUES('v9-offer-suggestion','missing-evidence','supporting')"
+                )
+            }
+        } finally {
+            reopened.close()
+        }
+
+        val offerSentinel = "V9_TYPED_OFFER_PAYLOAD_SENTINEL_83f2"
+        val encryptedBytes = database.readBytes()
+        assertFalse(
+            "Classification payloads must remain encrypted at rest",
+            containsBytes(encryptedBytes, offerSentinel.toByteArray(Charsets.UTF_8))
+        )
+
+        val afterProcessRestart = LoccoDatabase.create(context)
+        try {
+            assertEquals(listOf(session), afterProcessRestart.readSessions())
+            val rows = afterProcessRestart.readableDatabase.rawQuery(
+                "SELECT target_kind,review_state FROM capture_classifications ORDER BY revision",
+                null
+            ).use { cursor ->
+                buildList {
+                    while (cursor.moveToNext()) {
+                        add((if (cursor.isNull(0)) null else cursor.getString(0)) to cursor.getString(1))
+                    }
+                }
+            }
+            assertEquals(listOf(null to "needs_review", "offer" to "needs_review"), rows)
+            assertEquals(2, afterProcessRestart.readEvidenceForSource(source.id).size)
+        } finally {
+            afterProcessRestart.close()
+        }
+    }
+
+    @Test
     fun sourcesAndEvidencePersistAcrossReopenAndCascadeOnSourceDelete() {
         val source = SourceEntry("source-evidence-roundtrip", "web_page", "https://example.test/article",
             "Fixture article", 1_800_000_000_000L)
