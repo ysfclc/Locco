@@ -3,7 +3,7 @@
 //! Platform adapters execute these statements inside their database transaction.
 //! They must not define or mutate the schema independently.
 
-pub const SCHEMA_VERSION: u32 = 8;
+pub const SCHEMA_VERSION: u32 = 9;
 
 const V1: &[&str] = &[
     "CREATE TABLE sessions (id TEXT PRIMARY KEY NOT NULL, title TEXT NOT NULL, created_at INTEGER NOT NULL)",
@@ -63,6 +63,15 @@ const V8: &[&str] = &[
     "CREATE INDEX app_ui_observations_source_time ON app_ui_observations(source_package, occurred_at DESC)",
 ];
 
+/// Append-only typed semantic interpretations. Original evidence is never relabelled.
+const V9: &[&str] = &[
+    "CREATE TABLE capture_classifications (id TEXT PRIMARY KEY NOT NULL CHECK(length(id) BETWEEN 1 AND 128), evidence_id TEXT NOT NULL REFERENCES evidence(id) ON DELETE CASCADE, revision INTEGER NOT NULL CHECK(revision > 0), schema_version INTEGER NOT NULL CHECK(schema_version = 1), target_kind TEXT CHECK(target_kind IS NULL OR target_kind IN ('note','link','message','document','offer')), payload_json TEXT, method TEXT CHECK(method IS NULL OR method IN ('explicit_user','deterministic_rule','structured_source','model_suggestion')), confidence_basis_points INTEGER CHECK(confidence_basis_points IS NULL OR confidence_basis_points BETWEEN 0 AND 10000), review_state TEXT NOT NULL CHECK(review_state IN ('needs_review','confirmed','rejected')), reason TEXT CHECK(reason IS NULL OR length(reason) BETWEEN 1 AND 1024), created_at INTEGER NOT NULL CHECK(created_at >= 0), UNIQUE(evidence_id, revision), CHECK((target_kind IS NULL AND payload_json IS NULL AND method IS NULL AND confidence_basis_points IS NULL AND review_state='needs_review' AND reason IS NOT NULL) OR (target_kind IS NOT NULL AND payload_json IS NOT NULL AND length(payload_json) > 0 AND method IS NOT NULL AND ((method='explicit_user' AND confidence_basis_points IS NULL AND review_state!='needs_review') OR (method!='explicit_user' AND confidence_basis_points IS NOT NULL)) AND (method!='model_suggestion' OR review_state!='confirmed') AND (target_kind!='offer' OR review_state!='confirmed' OR method='explicit_user') AND (review_state='confirmed' OR reason IS NOT NULL)))",
+    "CREATE INDEX capture_classifications_review_time ON capture_classifications(review_state, created_at DESC)",
+    "CREATE INDEX capture_classifications_evidence_revision ON capture_classifications(evidence_id, revision DESC)",
+    "CREATE TABLE capture_classification_evidence (classification_id TEXT NOT NULL REFERENCES capture_classifications(id) ON DELETE CASCADE, evidence_id TEXT NOT NULL REFERENCES evidence(id) ON DELETE CASCADE, relation_kind TEXT NOT NULL CHECK(relation_kind='supporting'), PRIMARY KEY(classification_id, evidence_id))",
+    "CREATE INDEX capture_classification_evidence_source ON capture_classification_evidence(evidence_id, classification_id)",
+];
+
 /// Number of SQL statements in one migration version; zero means unsupported.
 pub fn migration_statement_count(version: u32) -> u32 {
     match version {
@@ -74,6 +83,7 @@ pub fn migration_statement_count(version: u32) -> u32 {
         6 => V6.len() as u32,
         7 => V7.len() as u32,
         8 => V8.len() as u32,
+        9 => V9.len() as u32,
         _ => 0,
     }
 }
@@ -89,6 +99,7 @@ pub fn migration_statement(version: u32, index: u32) -> Option<&'static str> {
         6 => V6,
         7 => V7,
         8 => V8,
+        9 => V9,
         _ => return None,
     };
     statements.get(index as usize).copied()
@@ -100,7 +111,7 @@ mod tests {
 
     #[test]
     fn schema_versions_are_sequential_and_supported() {
-        assert_eq!(SCHEMA_VERSION, 8);
+        assert_eq!(SCHEMA_VERSION, 9);
         assert!(migration_statement_count(1) > 0);
         assert!(migration_statement_count(2) > 0);
         assert!(migration_statement_count(3) > 0);
@@ -109,7 +120,8 @@ mod tests {
         assert!(migration_statement_count(6) > 0);
         assert!(migration_statement_count(7) > 0);
         assert!(migration_statement_count(8) > 0);
-        assert_eq!(migration_statement_count(9), 0);
+        assert!(migration_statement_count(9) > 0);
+        assert_eq!(migration_statement_count(10), 0);
     }
 
     #[test]
@@ -150,6 +162,9 @@ mod tests {
             .unwrap()
             .contains("app_ui_observations_received"));
         assert!(migration_statement(8, migration_statement_count(8)).is_none());
+        assert!(migration_statement(9, 0).unwrap().contains("capture_classifications"));
+        assert!(migration_statement(9, 3).unwrap().contains("capture_classification_evidence"));
+        assert!(migration_statement(9, migration_statement_count(9)).is_none());
     }
 
     #[test]
