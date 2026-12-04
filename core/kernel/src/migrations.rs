@@ -72,6 +72,7 @@ const V9: &[&str] = &[
     "CREATE INDEX capture_classification_evidence_source ON capture_classification_evidence(evidence_id, classification_id)",
     "CREATE TRIGGER capture_classifications_no_update BEFORE UPDATE ON capture_classifications BEGIN SELECT RAISE(ABORT, 'capture classifications are immutable; append a new revision'); END",
     "CREATE TRIGGER capture_classification_evidence_no_update BEFORE UPDATE ON capture_classification_evidence BEGIN SELECT RAISE(ABORT, 'classification evidence links are immutable'); END",
+    "CREATE TRIGGER capture_classification_evidence_not_primary BEFORE INSERT ON capture_classification_evidence WHEN NEW.evidence_id = (SELECT evidence_id FROM capture_classifications WHERE id=NEW.classification_id) BEGIN SELECT RAISE(ABORT, 'primary evidence is already recorded on the classification'); END",
 ];
 
 /// Number of SQL statements in one migration version; zero means unsupported.
