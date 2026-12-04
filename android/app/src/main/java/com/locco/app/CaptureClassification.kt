@@ -133,48 +133,65 @@ internal sealed interface CapturePayload {
             }
             val json = JSONObject(requireNotNull(payloadJson) { "Typed capture payload is missing" })
             return when (kind) {
-                "note" -> Note(
-                    body = json.getString("body"),
-                    title = json.optionalString("title")
-                )
-                "link" -> Link(
-                    url = json.getString("url"),
-                    title = json.optionalString("title")
-                )
+                "note" -> {
+                    json.requireKeys(setOf("body", "title"))
+                    Note(
+                        body = json.requiredString("body"),
+                        title = json.optionalString("title")
+                    )
+                }
+                "link" -> {
+                    json.requireKeys(setOf("url", "title"))
+                    Link(
+                        url = json.requiredString("url"),
+                        title = json.optionalString("title")
+                    )
+                }
                 "message" -> {
-                    val participantsJson = json.optJSONArray("participants") ?: JSONArray()
+                    json.requireKeys(setOf("body", "sender", "conversation_id", "participants"))
+                    val participantsJson = json.getJSONArray("participants")
                     val participants = buildList {
                         for (index in 0 until participantsJson.length()) {
-                            add(participantsJson.getString(index))
+                            add(participantsJson.strictString(index))
                         }
                     }
                     Message(
-                        body = json.getString("body"),
+                        body = json.requiredString("body"),
                         sender = json.optionalString("sender"),
                         conversationId = json.optionalString("conversation_id"),
                         participants = participants
                     )
                 }
-                "document" -> Document(
-                    fileName = json.getString("file_name"),
-                    mimeType = json.getString("mime_type"),
-                    contentHash = json.optionalString("content_hash"),
-                    extractedText = json.optionalString("extracted_text")
-                )
+                "document" -> {
+                    json.requireKeys(setOf("file_name", "mime_type", "content_hash", "extracted_text"))
+                    Document(
+                        fileName = json.requiredString("file_name"),
+                        mimeType = json.requiredString("mime_type"),
+                        contentHash = json.optionalString("content_hash"),
+                        extractedText = json.optionalString("extracted_text")
+                    )
+                }
                 "offer" -> {
+                    json.requireKeys(setOf("issuer", "description", "evidence_ids", "value", "valid_from", "valid_until", "terms"))
                     val evidenceJson = json.getJSONArray("evidence_ids")
-                    val supporting = buildList {
-                        for (index in 0 until evidenceJson.length()) {
-                            val evidenceId = evidenceJson.getString(index)
-                            if (evidenceId != primaryEvidenceId) add(evidenceId)
-                        }
+                    val evidenceIds = buildList {
+                        for (index in 0 until evidenceJson.length()) add(evidenceJson.strictString(index))
                     }
-                    val value = json.optJSONObject("value")
+                    require(evidenceIds.firstOrNull() == primaryEvidenceId) {
+                        "Offer payload must retain its primary evidence reference first"
+                    }
+                    require(evidenceIds.distinct().size == evidenceIds.size) {
+                        "Offer payload contains duplicate evidence references"
+                    }
+                    val supporting = evidenceIds.drop(1)
+                    val value = if (json.isNull("value")) null else json.getJSONObject("value").also {
+                        it.requireKeys(setOf("amount_minor", "currency"))
+                    }
                     Offer(
-                        issuer = json.getString("issuer"),
-                        description = json.getString("description"),
-                        amountMinor = value?.optLong("amount_minor"),
-                        currency = value?.optionalString("currency"),
+                        issuer = json.requiredString("issuer"),
+                        description = json.requiredString("description"),
+                        amountMinor = value?.requiredLong("amount_minor"),
+                        currency = value?.requiredString("currency"),
                         validFrom = json.optionalLong("valid_from"),
                         validUntil = json.optionalLong("valid_until"),
                         terms = json.optionalString("terms"),
@@ -249,8 +266,31 @@ internal data class StoredCaptureClassification(
     val payload: CapturePayload?
 )
 
+private fun JSONObject.requireKeys(expected: Set<String>) {
+    val actual = keys().asSequence().toSet()
+    require(actual == expected) { "Stored capture payload fields do not match the typed schema" }
+}
+
+private fun JSONObject.requiredString(key: String): String {
+    val value = get(key)
+    require(value is String) { "$key must be stored as text" }
+    return value
+}
+
 private fun JSONObject.optionalString(key: String): String? =
-    if (!has(key) || isNull(key)) null else getString(key)
+    if (!has(key) || isNull(key)) null else requiredString(key)
+
+private fun JSONObject.requiredLong(key: String): Long {
+    val value = get(key)
+    require(value is Number) { "$key must be stored as an integer" }
+    return value.toLong()
+}
 
 private fun JSONObject.optionalLong(key: String): Long? =
-    if (!has(key) || isNull(key)) null else getLong(key)
+    if (!has(key) || isNull(key)) null else requiredLong(key)
+
+private fun JSONArray.strictString(index: Int): String {
+    val value = get(index)
+    require(value is String) { "Array entries must be stored as text" }
+    return value
+}
