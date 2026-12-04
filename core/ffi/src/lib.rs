@@ -122,10 +122,7 @@ fn optional_payload_field(
         .ok_or_else(|| "payload field list is incomplete".to_owned())
 }
 
-fn parse_optional_i64(
-    value: Option<String>,
-    field_name: &str,
-) -> Result<Option<i64>, String> {
+fn parse_optional_i64(value: Option<String>, field_name: &str) -> Result<Option<i64>, String> {
     value
         .map(|value| {
             value
@@ -161,7 +158,9 @@ fn validate_capture_classification_fields(
                 optional_payload_field(payload_fields, 1)?,
             )
             .map_err(|error| error.to_string())?;
-            Some(ClassificationTarget::Artifact(ArtifactPayload::Note(payload)))
+            Some(ClassificationTarget::Artifact(ArtifactPayload::Note(
+                payload,
+            )))
         }
         Some("link") => {
             if payload_fields.len() != 2 {
@@ -172,11 +171,16 @@ fn validate_capture_classification_fields(
                 optional_payload_field(payload_fields, 1)?,
             )
             .map_err(|error| error.to_string())?;
-            Some(ClassificationTarget::Artifact(ArtifactPayload::Link(payload)))
+            Some(ClassificationTarget::Artifact(ArtifactPayload::Link(
+                payload,
+            )))
         }
         Some("message") => {
             if payload_fields.len() < 3 {
-                return Err("message payload requires [body, sender, conversation_id, participants…]".to_owned());
+                return Err(
+                    "message payload requires [body, sender, conversation_id, participants…]"
+                        .to_owned(),
+                );
             }
             let participants = payload_fields[3..]
                 .iter()
@@ -194,7 +198,9 @@ fn validate_capture_classification_fields(
                 participants,
             )
             .map_err(|error| error.to_string())?;
-            Some(ClassificationTarget::Artifact(ArtifactPayload::Message(payload)))
+            Some(ClassificationTarget::Artifact(ArtifactPayload::Message(
+                payload,
+            )))
         }
         Some("document") => {
             if payload_fields.len() != 4 {
@@ -207,7 +213,9 @@ fn validate_capture_classification_fields(
                 optional_payload_field(payload_fields, 3)?,
             )
             .map_err(|error| error.to_string())?;
-            Some(ClassificationTarget::Artifact(ArtifactPayload::Document(payload)))
+            Some(ClassificationTarget::Artifact(ArtifactPayload::Document(
+                payload,
+            )))
         }
         Some("offer") => {
             if payload_fields.len() < 7 {
@@ -223,7 +231,11 @@ fn validate_capture_classification_fields(
                 (Some(amount), Some(currency)) => {
                     Some(MoneyValue::new(amount, currency).map_err(|error| error.to_string())?)
                 }
-                _ => return Err("offer amount_minor and currency must be supplied together".to_owned()),
+                _ => {
+                    return Err(
+                        "offer amount_minor and currency must be supplied together".to_owned()
+                    )
+                }
             };
             let valid_from =
                 parse_optional_i64(optional_payload_field(payload_fields, 4)?, "valid_from")?;
@@ -235,7 +247,8 @@ fn validate_capture_classification_fields(
                     .as_ref()
                     .filter(|value| !value.is_empty())
                     .ok_or_else(|| "supporting evidence ID must be non-empty".to_owned())?;
-                evidence_ids.push(RecordId::parse(value.clone()).map_err(|error| error.to_string())?);
+                evidence_ids
+                    .push(RecordId::parse(value.clone()).map_err(|error| error.to_string())?);
             }
             let payload = OfferPayload::new(
                 required_payload_field(payload_fields, 0, "offer issuer")?,
@@ -256,7 +269,9 @@ fn validate_capture_classification_fields(
     let confidence = match confidence_basis_points {
         -1 => None,
         value if (0..=10_000).contains(&value) => Some(value as u16),
-        _ => return Err("confidence must be -1 (not applicable) or 0–10000 basis points".to_owned()),
+        _ => {
+            return Err("confidence must be -1 (not applicable) or 0–10000 basis points".to_owned())
+        }
     };
     let review_state = parse_review_state(review_state)?;
     CaptureClassification::new(
