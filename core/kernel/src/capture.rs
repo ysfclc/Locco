@@ -97,15 +97,23 @@ impl std::fmt::Display for OfferError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let message = match self {
             Self::MissingIssuer => "offer requires an issuer or source identity",
-            Self::InvalidIssuer => "offer issuer must be non-empty, bounded and contain no control characters",
+            Self::InvalidIssuer => {
+                "offer issuer must be non-empty, bounded and contain no control characters"
+            },
             Self::MissingDescription => "offer requires a description",
-            Self::InvalidDescription => "offer description must be non-empty, bounded and contain no control characters",
+            Self::InvalidDescription => {
+                "offer description must be non-empty, bounded and contain no control characters"
+            },
             Self::MissingEvidence => "offer requires at least one immutable evidence reference",
             Self::TooManyEvidenceReferences => "offer has too many evidence references",
             Self::DuplicateEvidenceReference => "offer evidence references must be unique",
-            Self::InvalidAmount => "offer amount must be a non-negative integer in minor currency units",
+            Self::InvalidAmount => {
+                "offer amount must be a non-negative integer in minor currency units"
+            },
             Self::InvalidCurrency => "currency code must be three uppercase ASCII letters",
-            Self::InvalidValidityInterval => "offer validity timestamps must be non-negative and start no later than end",
+            Self::InvalidValidityInterval => {
+                "offer validity timestamps must be non-negative and start no later than end"
+            },
             Self::InvalidTerms => "offer terms must be bounded and contain no control characters",
         };
         formatter.write_str(message)
@@ -171,7 +179,10 @@ impl OfferPayload {
         {
             return Err(OfferError::InvalidValidityInterval);
         }
-        if terms.as_deref().is_some_and(|value| !valid_text(value, MAX_TEXT_BYTES)) {
+        if terms
+            .as_deref()
+            .is_some_and(|value| !valid_text(value, MAX_TEXT_BYTES))
+        {
             return Err(OfferError::InvalidTerms);
         }
 
@@ -265,13 +276,25 @@ impl std::fmt::Display for ClassificationError {
         let message = match self {
             Self::InvalidSchemaVersion => "unsupported classification schema version",
             Self::MissingTarget => "confirmed or rejected classification requires one typed target",
-            Self::TargetMethodMismatch => "an unclassified review item cannot have a derivation method",
+            Self::TargetMethodMismatch => {
+                "an unclassified review item cannot have a derivation method"
+            },
             Self::InvalidConfidence => "confidence must be between 0 and 10000 basis points",
-            Self::ConfidenceRequired => "deterministic, structured-source and model proposals require confidence",
-            Self::ConfidenceForbidden => "explicit user choices do not carry an inferred confidence score",
-            Self::ModelSuggestionCannotBeConfirmed => "a model suggestion must be reviewed before confirmation",
-            Self::ReviewReasonRequired => "items needing review or rejected classifications require a reason",
-            Self::InvalidReviewReason => "review reason must be non-empty, bounded and contain no control characters",
+            Self::ConfidenceRequired => {
+                "deterministic, structured-source and model proposals require confidence"
+            },
+            Self::ConfidenceForbidden => {
+                "explicit user choices do not carry an inferred confidence score"
+            },
+            Self::ModelSuggestionCannotBeConfirmed => {
+                "a model suggestion must be reviewed before confirmation"
+            },
+            Self::ReviewReasonRequired => {
+                "items needing review or rejected classifications require a reason"
+            },
+            Self::InvalidReviewReason => {
+                "review reason must be non-empty, bounded and contain no control characters"
+            },
         };
         formatter.write_str(message)
     }
@@ -418,8 +441,10 @@ impl CaptureClassification {
             }
         }
 
-        if matches!(self.review_state, ReviewState::NeedsReview | ReviewState::Rejected)
-            && self.reason.is_none()
+        if matches!(
+            self.review_state,
+            ReviewState::NeedsReview | ReviewState::Rejected
+        ) && self.reason.is_none()
         {
             return Err(ClassificationError::ReviewReasonRequired);
         }
@@ -483,8 +508,16 @@ mod tests {
     #[test]
     fn offer_schema_requires_issuer_description_and_immutable_evidence() {
         assert_eq!(
-            OfferPayload::new(" ", "Description", vec![evidence_id()], None, None, None, None)
-                .unwrap_err(),
+            OfferPayload::new(
+                " ",
+                "Description",
+                vec![evidence_id()],
+                None,
+                None,
+                None,
+                None
+            )
+            .unwrap_err(),
             OfferError::MissingIssuer
         );
         assert_eq!(
@@ -493,8 +526,7 @@ mod tests {
             OfferError::MissingDescription
         );
         assert_eq!(
-            OfferPayload::new("Issuer", "Description", vec![], None, None, None, None)
-                .unwrap_err(),
+            OfferPayload::new("Issuer", "Description", vec![], None, None, None, None).unwrap_err(),
             OfferError::MissingEvidence
         );
     }
