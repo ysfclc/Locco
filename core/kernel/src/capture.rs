@@ -8,8 +8,11 @@
 use crate::records::RecordId;
 
 const MAX_REASON_BYTES: usize = 1_024;
-const SCHEMA_VERSION: u16 = 1;
+const MAX_TEXT_BYTES: usize = 4_096;
+const MAX_ISSUER_BYTES: usize = 512;
+const MAX_SCHEMA_VERSION: u16 = 1;
 const MAX_CONFIDENCE_BASIS_POINTS: u16 = 10_000;
+const MAX_OFFER_EVIDENCE: usize = 16;
 
 /// How material entered Locco. This is provenance, not semantic content type.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -32,20 +35,6 @@ pub enum ArtifactKind {
     Document,
 }
 
-/// Stable domain objects that may be connected across sources.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum EntityKind {
-    Person,
-    Organization,
-    Place,
-    Object,
-    Product,
-    Offer,
-    Task,
-    Transaction,
-    Event,
-}
-
 /// Android/source observations. These are events, never entities by themselves.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ObservationKind {
@@ -55,6 +44,175 @@ pub enum ObservationKind {
     ContainerScrolled,
     AppForegrounded,
     AppBackgrounded,
+}
+
+/// A money value is stored as integer minor units with an ISO-4217 currency.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MoneyValue {
+    amount_minor: i64,
+    currency: String,
+}
+
+impl MoneyValue {
+    pub fn new(amount_minor: i64, currency: impl Into<String>) -> Result<Self, OfferError> {
+        let currency = currency.into();
+        if amount_minor < 0 {
+            return Err(OfferError::InvalidAmount);
+        }
+        if currency.len() != 3 || !currency.bytes().all(|byte| byte.is_ascii_uppercase()) {
+            return Err(OfferError::InvalidCurrency);
+        }
+        Ok(Self {
+            amount_minor,
+            currency,
+        })
+    }
+
+    pub fn amount_minor(&self) -> i64 {
+        self.amount_minor
+    }
+
+    pub fn currency(&self) -> &str {
+        &self.currency
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum OfferError {
+    MissingIssuer,
+    InvalidIssuer,
+    MissingDescription,
+    InvalidDescription,
+    MissingEvidence,
+    TooManyEvidenceReferences,
+    DuplicateEvidenceReference,
+    InvalidAmount,
+    InvalidCurrency,
+    InvalidValidityInterval,
+    InvalidTerms,
+}
+
+impl std::fmt::Display for OfferError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let message = match self {
+            Self::MissingIssuer => "offer requires an issuer or source identity",
+            Self::InvalidIssuer => "offer issuer must be non-empty, bounded and contain no control characters",
+            Self::MissingDescription => "offer requires a description",
+            Self::InvalidDescription => "offer description must be non-empty, bounded and contain no control characters",
+            Self::MissingEvidence => "offer requires at least one immutable evidence reference",
+            Self::TooManyEvidenceReferences => "offer has too many evidence references",
+            Self::DuplicateEvidenceReference => "offer evidence references must be unique",
+            Self::InvalidAmount => "offer amount must be a non-negative integer in minor currency units",
+            Self::InvalidCurrency => "currency must be a three-letter uppercase ISO-4217 code",
+            Self::InvalidValidityInterval => "offer validity timestamps must be non-negative and start no later than end",
+            Self::InvalidTerms => "offer terms must be bounded and contain no control characters",
+        };
+        formatter.write_str(message)
+    }
+}
+
+impl std::error::Error for OfferError {}
+
+/// Minimum validated offer payload. Source-specific extensions must add their
+/// own typed fields before a source adapter may claim a more specific offer schema.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OfferPayload {
+    issuer: String,
+    description: String,
+    evidence_ids: Vec<RecordId>,
+    value: Option<MoneyValue>,
+    valid_from: Option<i64>,
+    valid_until: Option<i64>,
+    terms: Option<String>,
+}
+
+impl OfferPayload {
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        issuer: impl Into<String>,
+        description: impl Into<String>,
+        evidence_ids: Vec<RecordId>,
+        value: Option<MoneyValue>,
+        valid_from: Option<i64>,
+        valid_until: Option<i64>,
+        terms: Option<String>,
+    ) -> Result<Self, OfferError> {
+        let issuer = issuer.into();
+        let description = description.into();
+
+        if issuer.trim().is_empty() {
+            return Err(OfferError::MissingIssuer);
+        }
+        if !valid_text(&issuer, MAX_ISSUER_BYTES) {
+            return Err(OfferError::InvalidIssuer);
+        }
+        if description.trim().is_empty() {
+            return Err(OfferError::MissingDescription);
+        }
+        if !valid_text(&description, MAX_TEXT_BYTES) {
+            return Err(OfferError::InvalidDescription);
+        }
+        if evidence_ids.is_empty() {
+            return Err(OfferError::MissingEvidence);
+        }
+        if evidence_ids.len() > MAX_OFFER_EVIDENCE {
+            return Err(OfferError::TooManyEvidenceReferences);
+        }
+        for (index, evidence_id) in evidence_ids.iter().enumerate() {
+            if evidence_ids[..index].contains(evidence_id) {
+                return Err(OfferError::DuplicateEvidenceReference);
+            }
+        }
+        if valid_from.is_some_and(|value| value < 0)
+            || valid_until.is_some_and(|value| value < 0)
+            || matches!((valid_from, valid_until), (Some(start), Some(end)) if start > end)
+        {
+            return Err(OfferError::InvalidValidityInterval);
+        }
+        if terms.as_deref().is_some_and(|value| !valid_text(value, MAX_TEXT_BYTES)) {
+            return Err(OfferError::InvalidTerms);
+        }
+
+        Ok(Self {
+            issuer,
+            description,
+            evidence_ids,
+            value,
+            valid_from,
+            valid_until,
+            terms,
+        })
+    }
+
+    pub fn issuer(&self) -> &str {
+        &self.issuer
+    }
+
+    pub fn description(&self) -> &str {
+        &self.description
+    }
+
+    pub fn evidence_ids(&self) -> &[RecordId] {
+        &self.evidence_ids
+    }
+
+    pub fn value(&self) -> Option<&MoneyValue> {
+        self.value.as_ref()
+    }
+
+    pub fn validity(&self) -> (Option<i64>, Option<i64>) {
+        (self.valid_from, self.valid_until)
+    }
+
+    pub fn terms(&self) -> Option<&str> {
+        self.terms.as_deref()
+    }
+}
+
+fn valid_text(value: &str, max_bytes: usize) -> bool {
+    !value.trim().is_empty()
+        && value.len() <= max_bytes
+        && !value.chars().any(char::is_control)
 }
 
 /// What produced a semantic classification candidate.
@@ -74,18 +232,17 @@ pub enum ReviewState {
     Rejected,
 }
 
-/// A candidate target is either a content artifact or a domain entity.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// A candidate target is either a content artifact or a validated offer.
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ClassificationTarget {
     Artifact(ArtifactKind),
-    Entity(EntityKind),
+    Offer(OfferPayload),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ClassificationError {
     InvalidSchemaVersion,
     MissingTarget,
-    MissingMethod,
     TargetMethodMismatch,
     InvalidConfidence,
     ConfidenceRequired,
@@ -100,7 +257,6 @@ impl std::fmt::Display for ClassificationError {
         let message = match self {
             Self::InvalidSchemaVersion => "unsupported classification schema version",
             Self::MissingTarget => "confirmed or rejected classification requires one typed target",
-            Self::MissingMethod => "a typed classification requires its derivation method",
             Self::TargetMethodMismatch => "an unclassified review item cannot have a derivation method",
             Self::InvalidConfidence => "confidence must be between 0 and 10000 basis points",
             Self::ConfidenceRequired => "deterministic, structured-source and model proposals require confidence",
@@ -141,7 +297,7 @@ impl CaptureClassification {
     ) -> Result<Self, ClassificationError> {
         let value = Self {
             evidence_id,
-            schema_version: SCHEMA_VERSION,
+            schema_version: MAX_SCHEMA_VERSION,
             target,
             method,
             confidence_basis_points,
@@ -201,27 +357,24 @@ impl CaptureClassification {
     }
 
     pub fn validate(&self) -> Result<(), ClassificationError> {
-        if self.schema_version != SCHEMA_VERSION {
+        if self.schema_version != MAX_SCHEMA_VERSION {
             return Err(ClassificationError::InvalidSchemaVersion);
         }
 
-        if let Some(confidence) = self.confidence_basis_points {
-            if confidence > MAX_CONFIDENCE_BASIS_POINTS {
-                return Err(ClassificationError::InvalidConfidence);
-            }
+        if self
+            .confidence_basis_points
+            .is_some_and(|confidence| confidence > MAX_CONFIDENCE_BASIS_POINTS)
+        {
+            return Err(ClassificationError::InvalidConfidence);
         }
 
         if let Some(reason) = self.reason.as_deref() {
-            if reason.trim().is_empty()
-                || reason.len() > MAX_REASON_BYTES
-                || reason.trim() != reason
-                || reason.chars().any(char::is_control)
-            {
+            if !valid_text(reason, MAX_REASON_BYTES) || reason.trim() != reason {
                 return Err(ClassificationError::InvalidReviewReason);
             }
         }
 
-        match (self.target, self.method) {
+        match (&self.target, self.method) {
             (None, None) => {
                 if self.review_state != ReviewState::NeedsReview {
                     return Err(ClassificationError::MissingTarget);
@@ -275,6 +428,19 @@ mod tests {
         RecordId::parse("evidence-1").expect("valid evidence ID")
     }
 
+    fn valid_offer() -> OfferPayload {
+        OfferPayload::new(
+            "Example provider",
+            "A specific offer described by its source.",
+            vec![evidence_id()],
+            Some(MoneyValue::new(2_500, "PLN").unwrap()),
+            Some(1_000),
+            Some(2_000),
+            None,
+        )
+        .unwrap()
+    }
+
     #[test]
     fn unclassified_is_a_review_state_not_an_entity_kind() {
         let value = CaptureClassification::unclassified(
@@ -290,7 +456,7 @@ mod tests {
     }
 
     #[test]
-    fn explicit_user_choice_confirms_one_specific_type() {
+    fn explicit_user_choice_confirms_one_specific_artifact_type() {
         let value = CaptureClassification::confirmed_by_user(
             evidence_id(),
             ClassificationTarget::Artifact(ArtifactKind::Note),
@@ -307,10 +473,57 @@ mod tests {
     }
 
     #[test]
+    fn offer_schema_requires_issuer_description_and_immutable_evidence() {
+        assert_eq!(
+            OfferPayload::new(" ", "Description", vec![evidence_id()], None, None, None, None)
+                .unwrap_err(),
+            OfferError::MissingIssuer
+        );
+        assert_eq!(
+            OfferPayload::new("Issuer", " ", vec![evidence_id()], None, None, None, None)
+                .unwrap_err(),
+            OfferError::MissingDescription
+        );
+        assert_eq!(
+            OfferPayload::new("Issuer", "Description", vec![], None, None, None, None)
+                .unwrap_err(),
+            OfferError::MissingEvidence
+        );
+    }
+
+    #[test]
+    fn offer_money_and_validity_are_typed_and_validated() {
+        assert_eq!(
+            MoneyValue::new(1_000, "pln").unwrap_err(),
+            OfferError::InvalidCurrency
+        );
+        assert_eq!(
+            MoneyValue::new(-1, "PLN").unwrap_err(),
+            OfferError::InvalidAmount
+        );
+        assert_eq!(
+            OfferPayload::new(
+                "Issuer",
+                "Description",
+                vec![evidence_id()],
+                None,
+                Some(20),
+                Some(10),
+                None,
+            )
+            .unwrap_err(),
+            OfferError::InvalidValidityInterval
+        );
+        let offer = valid_offer();
+        assert_eq!(offer.value().unwrap().amount_minor(), 2_500);
+        assert_eq!(offer.value().unwrap().currency(), "PLN");
+    }
+
+    #[test]
     fn model_offer_suggestion_stays_pending_review() {
         let value = CaptureClassification::suggestion(
             evidence_id(),
-            ClassificationTarget::Entity(EntityKind::Offer),
+            ClassificationTarget::Offer(valid_offer()),
             ClassificationMethod::ModelSuggestion,
             9_500,
             "Candidate requires confirmation against its source evidence.",
@@ -318,17 +531,14 @@ mod tests {
         .unwrap();
 
         assert_eq!(value.review_state, ReviewState::NeedsReview);
-        assert_eq!(
-            value.target,
-            Some(ClassificationTarget::Entity(EntityKind::Offer))
-        );
+        assert!(matches!(value.target, Some(ClassificationTarget::Offer(_))));
     }
 
     #[test]
     fn model_suggestion_cannot_be_persisted_as_confirmed() {
         let result = CaptureClassification::new(
             evidence_id(),
-            Some(ClassificationTarget::Entity(EntityKind::Offer)),
+            Some(ClassificationTarget::Offer(valid_offer())),
             Some(ClassificationMethod::ModelSuggestion),
             Some(9_900),
             ReviewState::Confirmed,
@@ -342,7 +552,7 @@ mod tests {
     }
 
     #[test]
-    fn notification_and_screen_signals_are_not_domain_entity_kinds() {
+    fn notification_and_screen_signals_are_not_classification_targets() {
         assert_eq!(
             ObservationKind::NotificationReceived,
             ObservationKind::NotificationReceived
@@ -398,7 +608,7 @@ mod tests {
     fn review_and_rejection_reasons_are_mandatory() {
         let result = CaptureClassification::new(
             evidence_id(),
-            Some(ClassificationTarget::Entity(EntityKind::Offer)),
+            Some(ClassificationTarget::Offer(valid_offer())),
             Some(ClassificationMethod::StructuredSource),
             Some(10_000),
             ReviewState::Rejected,
