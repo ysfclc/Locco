@@ -10,6 +10,7 @@ use crate::records::RecordId;
 const MAX_REASON_BYTES: usize = 1_024;
 const MAX_TEXT_BYTES: usize = 65_536;
 const MAX_ISSUER_BYTES: usize = 512;
+const MAX_TITLE_BYTES: usize = 240;
 const MAX_SCHEMA_VERSION: u16 = 1;
 const OFFER_SCHEMA_VERSION: u16 = 1;
 const MAX_CONFIDENCE_BASIS_POINTS: u16 = 10_000;
@@ -57,7 +58,7 @@ impl NotePayload {
         if !valid_multiline_text(&body, MAX_TEXT_BYTES) {
             return Err(ArtifactError::InvalidBody);
         }
-        if title.as_deref().is_some_and(|value| !valid_text(value, MAX_ISSUER_BYTES)) {
+        if title.as_deref().is_some_and(|value| !valid_text(value, MAX_TITLE_BYTES)) {
             return Err(ArtifactError::InvalidTitle);
         }
         Ok(Self { body, title })
@@ -350,8 +351,8 @@ fn valid_http_url(value: &str) -> bool {
         return true;
     } else {
         let (host, suffix) = authority
-            .split_once(':')
-            .map_or((authority, ""), |(host, port)| (host, port));
+            .rfind(':')
+            .map_or((authority, ""), |index| (&authority[..index], &authority[index..]));
         if !valid_port_suffix(suffix) {
             return false;
         }
