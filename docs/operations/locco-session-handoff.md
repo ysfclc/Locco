@@ -1,0 +1,240 @@
+# Locco — durable session handoff and execution queue
+
+**Document status:** working handoff; update this file whenever a milestone, branch, PR, verification result or blocker changes.  
+**Last reconciled:** 2026-12-04  
+**Canonical product definition:** [locco-product-contract.md](../product/locco-product-contract.md)  
+**Roadmap:** [roadmap.md](../product/roadmap.md)  
+**Feedback register:** [feedback-register.md](../product/feedback-register.md)
+
+This file is the continuity anchor for every future Locco engineering session. It is an execution record, not a replacement for the product contract, architecture decisions, GitHub issues or PR evidence.
+
+## 1. Non-negotiable operating rules
+
+1. Continue the existing `ysfclc/Locco` application. Do not create a replacement app, parallel scaffold, package ID, database or product identity.
+2. Before changing code, re-read this handoff, the canonical product contract, current roadmap, relevant ADRs, linked issues and the exact current branch/PR heads. This document is a snapshot and can become stale.
+3. Treat repository state and source code as evidence. Never infer implementation from a PR title, issue status, green build, old chat or stale SHA.
+4. Work one coherent milestone at a time. Make the smallest end-to-end increment that improves the actual product.
+5. Preserve raw evidence, provenance, existing records, application identity, signing lineage and upgrade paths. No destructive reinstall, database reset or silent relabeling.
+6. Keep acquisition provenance, raw evidence, observation, deterministic extraction, user action and model interpretation distinct.
+7. Unknown or ambiguous data stays explicitly unknown/review-needed. Never force a semantic type, use `offer` as a default, or allow a model to confirm its own suggestion.
+8. A UI label is not a data fix. Trace the full path from acquisition to persistence, interpretation, query/projection and rendering.
+9. Do not claim a bug is fixed until a regression reproduces the reported failure and proves the corrected end-to-end behavior, including persistence/restart.
+10. Do not claim physical-device, release, signing or independent-review acceptance unless the exact evidence exists.
+11. Keep PRs unmerged until the required independent review and all exact-head checks pass. Draft status is intentional while acceptance work remains.
+12. Never weaken or delete an existing test to make a workflow green. Record failures and explain the actual root cause.
+13. Prefer local/offline and zero-mandatory-cost operation. Do not introduce paid APIs, hosted services or new dependencies without a justified decision.
+14. Future sessions must update this file with exact SHAs, checks, links, decisions, open risks and the next executable task before stopping.
+
+## 2. Product truth to preserve
+
+Locco is one evolving, mobile-first, local-first, Rust-cored personal intelligence and action environment. Its value is inspectable, evidence-backed facts, objects, events, actions and changes—not generic app-open counters or a CRM dashboard.
+
+The core loop is:
+
+**Acquire → Preserve → Understand → Connect → Reason → Decide → Act → Verify → Learn.**
+
+Every displayed claim must be traceable to original evidence and its acquisition method. Interpretation is separate from evidence. Missing or inaccessible content is shown as unavailable/partial/inferred, never fabricated. The user remains the authority; side effects require explicit policy checks, approval and verification.
+
+The product contract is authoritative for the wider vision. This queue deliberately prioritizes the two immediate user-reported failures—unreliable capture semantics and an uninviting/confusing native UX—before expanding into broader capabilities.
+
+## 3. Verified repository snapshot — 2026-12-04
+
+### Main
+
+- Default branch: `main`
+- Exact main head observed: `3a2f06d0e5a5bf1178a396af0886a827dbd626e3`
+- Application ID in the current product baseline: `com.locco.app`
+- The local `/testbed` directory was not available in the execution environment during this reconciliation. No local build/test command is claimed here.
+- GitHub branch metadata reported `main` as **not protected** and required status checks as disabled. This is a repository-settings governance gap; a document or CI workflow alone does not enforce branch protection.
+
+### Open draft PRs
+
+| PR | Branch → base | Exact head observed | Current scope | State |
+|---|---|---|---|---|
+| [#26](https://github.com/ysfclc/Locco/pull/26) | `product/locco-home-capture-ux` → `main` | `001d414dde3a965159fb86a937fa356a047bc8fc` | Design tokens + UX/capture blueprint; no screen redesign | Open, draft, unmerged |
+| [#27](https://github.com/ysfclc/Locco/pull/27) | `fix/locco-capture-semantics-v1` → `main` | `63e072e3d2ffa5a9c826d9111b2a7ec2d0f43370` | Typed capture semantics and review invariants; includes primary-evidence referential-integrity validation | Open, draft, unmerged |
+| [#28](https://github.com/ysfclc/Locco/pull/28) | `feature/locco-capture-persistence-v1` → `fix/locco-capture-semantics-v1` | `7150b97e5ba4ceffb256d16207536749b004a1cc` | Rust-owned schema v9 append-only typed classification persistence and migration coverage | Open, draft, unmerged |
+
+PR #28 is stacked on PR #27. Do not retarget, rebase, merge or close either one without re-reading their exact current state and preserving that dependency. PR #26 is independent and based on main.
+
+### Exact-head CI evidence for PR #28
+
+For head `7150b97e5ba4ceffb256d16207536749b004a1cc`, the GitHub Actions workflow-run listing returned these completed successful runs:
+
+- Change governance — run `47330132394`
+- Security and policy checks — run `47329243540`
+- Android debug APK — run `47329243556`
+- Change governance — run `47329243669`
+- Rust core checks — run `47329243821`
+
+The PR had no submitted reviews and no requested reviewers at the time checked. This is CI evidence, not independent review or product/device acceptance.
+
+### What these PRs do not yet prove
+
+- PR #27's typed domain contract is not yet wired through the Android capture path, SQLCipher repository API or user-facing review UI.
+- PR #28 adds persistence schema and migration tests; it does not yet provide the complete Kotlin read/write repository or connect classifications to live capture.
+- PR #26 defines a token/blueprint foundation; it does not redesign the app screens or prove visual quality/accessibility on a device.
+- The reported “everything becomes an offer” behavior has not been reproduced against a known installed APK and has no confirmed root cause.
+- No physical Redmi Note 12 Pro 5G verification is recorded for this work.
+- No PR #26/#27/#28 has been merged.
+
+## 4. Canonical feedback and tracking
+
+- [LOC-0024 / #24 — native workspace UX recovery](https://github.com/ysfclc/Locco/issues/24): current screens, routes, states and flows must be audited before a coherent native redesign. Keep the user’s rejection of the CRM-like experience as the acceptance driver.
+- [LOC-0025 / #25 — incorrect universal “offer” classification](https://github.com/ysfclc/Locco/issues/25): root cause remains unverified. Trace every source and projection; preserve original evidence; add a mixed-corpus regression suite.
+- [LOC-0004 / #7 — first usable core vertical slice](https://github.com/ysfclc/Locco/issues/7): broader persistence/workspace acceptance remains open.
+- [LOC-0015 / #15 — evidence-backed cross-app activity and action environment](https://github.com/ysfclc/Locco/issues/15): broader event inspector and cross-app product contract remains open.
+
+Do not close these issues because a schema, blueprint, mockup or green build exists. Update them only with exact implementation and acceptance evidence.
+
+## 5. Ordered execution queue
+
+The order below is intentional. Reconcile current repo state before starting each item. Do not start a later milestone merely because an earlier PR is green.
+
+### P0 — Reconcile and harden the typed-capture PR stack
+
+**Tracking:** #25, PRs #27 and #28  
+**Owner:** future Locco engineering session
+
+Tasks:
+- Re-fetch PR #27/#28 metadata, changed files, commits, review threads and exact-head workflow runs.
+- Inspect the Rust semantic model, validation rules, migration v9 DDL, triggers, foreign keys, FFI contract tests and Android encrypted-upgrade test—not just PR descriptions.
+- Check append-only semantics, revision ordering, duplicate handling, primary/supporting evidence integrity, timestamp behavior, malformed/oversized input, error propagation and transaction boundaries.
+- Confirm schema version progression from v8 to v9 and behavior on fresh databases, populated v8 databases, interrupted migrations and reopen.
+- Review whether the persistence model can represent correction/rejection without mutating historical evidence or allowing ambiguous records to become confirmed.
+- Record any defect as a focused fix with a regression test. Do not rewrite the stack wholesale.
+
+**Exit gate:** code-level review complete; exact-head CI green; independent review obtained; PR dependency/merge sequence documented. No merge before reviewer approval and repository governance checks.
+
+### P1 — Complete the Rust FFI and Kotlin persistence boundary
+
+**Tracking:** extend #25 or create a narrowly scoped child issue if needed  
+**Dependency:** P0 contract/schema accepted
+
+Tasks:
+- Inspect `core/ffi/src/lib.rs`, `core/kernel/src`, `NativeBridge.kt`, `LoccoDatabase.kt`, database key/SQLCipher helpers and existing repository patterns at exact current heads.
+- Define a versioned, bounded FFI surface for classification validation, append, revision/correction, retrieval and review-queue queries.
+- Rust remains authoritative for domain invariants and validation. Kotlin must not write arbitrary classification rows around the Rust contract.
+- Define explicit result/error codes, caller-buffer sizing, UTF-8/JSON validation, null/empty handling and panic containment. Do not expose unchecked pointers or silently truncate.
+- Add Kotlin repository methods and transaction handling that use the FFI contract.
+- Add round-trip, invalid-input, duplicate, revision, concurrent-write, database-reopen, encryption-at-rest and migration tests.
+- Keep existing v8 records untouched; no retroactive auto-classification.
+
+**Exit gate:** classification can be appended, queried and corrected through the supported Rust→FFI→Kotlin→SQLCipher path; tests prove persistence after process/database reopen; no bypass write path exists.
+
+### P2 — Trace and connect real Android capture sources
+
+**Tracking:** #25  
+**Dependency:** P1 API available
+
+Tasks:
+- Trace every acquisition adapter and every downstream consumer: share intents, manual capture, notifications, Accessibility observations, UsageStats context, search/indexing, timeline/library cards, detail screens and any model/prompt pipeline.
+- Search all active branches and relevant history for `offer`, defaults, enum conversions, parser fallbacks, prompt instructions, adapters, serializers and UI projections.
+- Identify exactly where the user sees the “offer” label. Do not assume it originates in the adapters already inspected.
+- Keep source kind/provenance separate from semantic type. A shared-text transport is not a semantic type; Android notification category is not a domain entity.
+- Establish a deliberately small, evidence-backed V1 semantic vocabulary. The UX blueprint's `note/link/message/notification/screen_observation/app_activity_signal/unclassified` list is a **proposal**, not an approved exhaustive taxonomy. Do not silently expand it into a large CRM/entity taxonomy.
+- Keep actual domain objects such as an offer distinct from source/observation kinds. An offer may only be asserted when its required evidence exists; otherwise remain unclassified/review-needed.
+- Connect deterministic extraction and model suggestions to the typed contract. Model output is a suggestion with provenance/confidence, never authority.
+- Preserve the exact raw payload, hash, source locator, timestamps, redaction/coverage metadata and original classification history.
+
+**Exit gate:** each capture source has a documented mapping; no universal/default offer path remains; unknown stays unknown; evidence can be inspected; regression corpus proves unrelated content is not misclassified.
+
+### P3 — Mixed-corpus and end-to-end capture acceptance
+
+**Tracking:** #25  
+**Dependency:** P2 connected
+
+Tasks:
+- Build a versioned, privacy-safe test corpus covering ordinary messages, notifications, links, notes, screen observations, reminders, appointments, documents, receipts, transactions, promotional content, real offers and ambiguous samples.
+- Include multilingual, empty, malformed, truncated, duplicate, delayed, edited and low-confidence inputs.
+- Assert raw evidence and provenance remain unchanged; assert deterministic fields and semantic interpretation separately.
+- Measure per-class precision/recall and especially false-positive offer classification. Agree thresholds before release; do not choose thresholds after seeing results.
+- Test correction, rejection, re-review, revision history, duplicate capture, process death, restart and database upgrade.
+- Reproduce the reported user-visible failure against the matching installed APK/source SHA if the user can provide it; otherwise state exactly what source-level reproduction is and is not possible.
+
+**Exit gate:** the original failure is reproduced and fixed, or the remaining inability to reproduce is precisely documented; all regression cases pass; exact capture-to-inspector behavior is verified.
+
+### P4 — Implement the native workspace redesign
+
+**Tracking:** #24, PR #26 blueprint  
+**Dependency:** semantic model and real capture flow stable enough to design around
+
+Tasks:
+- Audit all current screens, navigation, state owners, actions, permission flows, loading/empty/error/offline states and capture pathways at the exact implementation SHA.
+- Evaluate the blueprint's proposed Home/Library/Activity IA against the actual product contract and current capabilities. Treat it as a design proposal, not a user-approved final IA.
+- Produce a complete native Compose information architecture and interaction specification before screen implementation.
+- Use the semantic token system consistently; migrate components end-to-end rather than leaving unused tokens.
+- Design around real user information and actions—not debug metadata, database concepts, permission toggles or generic CRM cards.
+- Provide meaningful event/evidence inspectors, clear capture feedback, a review queue for uncertain classifications and honest source-health states.
+- Preserve current capture, timeline, sessions and observer capabilities during migration.
+- Include responsive layouts, dark/light themes, dynamic type, TalkBack, keyboard/focus behavior, contrast, minimum 48dp touch targets and polished empty/loading/error/permission states.
+- Capture emulator screenshots for primary/secondary states and inspect them critically. Revise any screen that still feels like a generic dashboard or admin panel.
+
+**Exit gate:** coherent native experience implemented in the existing app; real flows work; visual and accessibility evidence exists at exact SHA; existing capabilities and data are preserved.
+
+### P5 — Release and physical-device acceptance
+
+**Tracking:** #24, #25, #7, #15 and release process  
+**Dependency:** P3 and P4
+
+Tasks:
+- Verify all required Rust, Android, security/policy and governance checks on the exact candidate SHA.
+- Obtain independent code/security/product review as required by repository governance.
+- Verify package ID, versionCode/versionName, signing certificate continuity, APK digest and native library payload.
+- Install as an in-place update over the existing Locco app on the Redmi Note 12 Pro 5G (Android 14 / API 34); do not clear app data.
+- Verify launcher icon, launch, capture, notification and Accessibility opt-in/revocation, selected-app scope, inspector, classification review/correction, process restart, encrypted persistence and upgrade behavior.
+- Record battery/thermal and OEM-specific behavior where relevant.
+- Separate automated emulator evidence, signed artifact evidence and physical-device evidence. Mark anything not actually run as NOT RUN.
+- Publish only after all required gates pass. Keep unresolved issues open.
+
+**Exit gate:** signed, identity-preserving release candidate with exact provenance and successful in-place physical-device acceptance.
+
+## 6. Session start protocol — execute every time
+
+At the beginning of every new Locco session:
+
+1. Open this file and the canonical product contract/roadmap.
+2. Fetch current `main` SHA and all open Locco PRs/issues relevant to this queue.
+3. Re-fetch exact PR heads, base branches, draft/merge state, reviewers, review threads and workflow runs. Never rely on the snapshot above without revalidation.
+4. Check whether `/testbed` exists and whether the required Rust/Android toolchains are available. If absent, use available GitHub CI evidence and mark local verification NOT RUN.
+5. Identify the single highest-priority incomplete task and its dependencies.
+6. Read all relevant source files and tests before editing.
+7. State the task's expected outcome and failure modes internally, then implement the smallest complete slice.
+8. Run the narrowest relevant tests first, then the full required checks. Inspect failures rather than masking them.
+9. Review the diff for data loss, compatibility, security, accessibility, UX coherence and accidental scope creep.
+10. Update the linked GitHub issue/PR and this handoff with exact SHA, checks, outcomes, remaining risks and the next task.
+11. Leave work unmerged if independent review or required acceptance is missing.
+
+### Session completion note template
+
+Append a dated entry below whenever meaningful work is performed:
+
+- **Date:**
+- **Task / issue / PR:**
+- **Base SHA → resulting SHA:**
+- **Files changed:**
+- **Behavior implemented:**
+- **Tests actually run and results:**
+- **CI workflow/run IDs on exact SHA:**
+- **Independent review:**
+- **Device/release verification:**
+- **Data/migration/security impact:**
+- **Known gaps / NOT RUN:**
+- **Next single task:**
+
+## 7. Current next action
+
+Start with **P0: inspect PR #27 and PR #28 source-level correctness at their current exact heads**, with particular attention to schema v9 migration/append-only invariants and the typed primary-evidence relationship. Then proceed to P1 only after P0's contract is stable. Do not start the UI implementation or claim the offer bug fixed merely because the PR checks pass.
+
+---
+
+## Session log
+
+### 2026-12-04 — handoff established
+
+- Reconciled main at `3a2f06d0e5a5bf1178a396af0886a827dbd626e3`.
+- Reconciled PR #26 head `001d414dde3a965159fb86a937fa356a047bc8fc`, PR #27 head `63e072e3d2ffa5a9c826d9111b2a7ec2d0f43370`, and PR #28 head `7150b97e5ba4ceffb256d16207536749b004a1cc`.
+- PR #28 exact-head workflow runs listed above completed successfully; no PR #28 reviews were present.
+- #24 and #25 remain open. The reported offer-classification root cause remains unverified.
+- GitHub reports main branch protection disabled. Local `/testbed` unavailable in this execution environment.
+- No PR merged, no APK released, and no physical-device verification claimed.
