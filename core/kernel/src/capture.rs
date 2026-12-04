@@ -8,7 +8,7 @@
 use crate::records::RecordId;
 
 const MAX_REASON_BYTES: usize = 1_024;
-const MAX_TEXT_BYTES: usize = 4_096;
+const MAX_TEXT_BYTES: usize = 65_536;
 const MAX_ISSUER_BYTES: usize = 512;
 const MAX_SCHEMA_VERSION: u16 = 1;
 const OFFER_SCHEMA_VERSION: u16 = 1;
@@ -312,7 +312,7 @@ fn valid_mime_type(value: &str) -> bool {
     let valid_token = |part: &str| {
         !part.is_empty()
             && part.bytes().all(|byte| {
-                byte.is_ascii_alphanumeric() || b"!#/// Android/source observations. These are events, never entities by themselves.^_.+-".contains(&byte)
+                byte.is_ascii_alphanumeric() || b"!#$&^_.+-".contains(&byte)
             })
     };
     valid_token(kind) && valid_token(subtype) && !subtype.contains('/')
@@ -396,7 +396,7 @@ pub enum ObservationKind {
     AppBackgrounded,
 }
 
-/// A money value is stored as integer minor units with an ISO-4217 currency.
+/// A money value uses integer minor units and a syntactically valid currency code.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MoneyValue {
     amount_minor: i64,
@@ -847,7 +847,9 @@ mod tests {
     fn explicit_user_choice_confirms_one_specific_artifact_type() {
         let value = CaptureClassification::confirmed_by_user(
             evidence_id(),
-            ClassificationTarget::Artifact(ArtifactKind::Note),
+            ClassificationTarget::Artifact(ArtifactPayload::Note(
+                NotePayload::new("A note body", None).unwrap()
+            )),
         )
         .unwrap();
 
@@ -858,6 +860,88 @@ mod tests {
         assert_eq!(value.method, Some(ClassificationMethod::ExplicitUser));
         assert_eq!(value.confidence_basis_points, None);
         assert_eq!(value.review_state, ReviewState::Confirmed);
+    }
+
+    #[test]
+    fn note_payload_requires_a_non_empty_bounded_body() {
+        assert_eq!(
+            NotePayload::new("  ", None).unwrap_err(),
+            ArtifactError::MissingBody
+        );
+        assert_eq!(
+            NotePayload::new("body", Some("".into())).unwrap_err(),
+            ArtifactError::InvalidTitle
+        );
+        let note = NotePayload::new("A note\nwith two lines", Some("Title".into())).unwrap();
+        assert_eq!(note.body(), "A note\nwith two lines");
+        assert_eq!(note.title(), Some("Title"));
+    }
+
+    #[test]
+    fn link_payload_accepts_only_http_s_resources_without_credentials() {
+        assert_eq!(
+            LinkPayload::new("javascript:alert(1)", None).unwrap_err(),
+            ArtifactError::InvalidUrl
+        );
+        assert_eq!(
+            LinkPayload::new("https://user@example.com", None).unwrap_err(),
+            ArtifactError::InvalidUrl
+        );
+        assert_eq!(
+            LinkPayload::new("https://example.com:0", None).unwrap_err(),
+            ArtifactError::InvalidUrl
+        );
+        let link = LinkPayload::new("https://example.com:443/path", None).unwrap();
+        assert_eq!(link.url(), "https://example.com:443/path");
+    }
+
+    #[test]
+    fn message_payload_preserves_source_fields_and_rejects_duplicate_participants() {
+        let message = MessagePayload::new(
+            "Hello",
+            Some("Alice".into()),
+            Some("conversation-1".into()),
+            vec!["Alice".into(), "Bob".into()],
+        )
+        .unwrap();
+        assert_eq!(message.sender(), Some("Alice"));
+        assert_eq!(message.participants().len(), 2);
+        assert_eq!(
+            MessagePayload::new(
+                "Hello",
+                None,
+                None,
+                vec!["Alice".into(), "Alice".into()]
+            )
+            .unwrap_err(),
+            ArtifactError::DuplicateParticipant
+        );
+    }
+
+    #[test]
+    fn document_payload_requires_safe_metadata_and_content() {
+        assert_eq!(
+            DocumentPayload::new("../secret.pdf", "application/pdf", Some("a".repeat(64)), None)
+                .unwrap_err(),
+            ArtifactError::InvalidFileName
+        );
+        assert_eq!(
+            DocumentPayload::new("file.pdf", "not-a-mime", Some("a".repeat(64)), None)
+                .unwrap_err(),
+            ArtifactError::InvalidMimeType
+        );
+        assert_eq!(
+            DocumentPayload::new("file.pdf", "application/pdf", None, None).unwrap_err(),
+            ArtifactError::MissingDocumentContent
+        );
+        let document = DocumentPayload::new(
+            "file.pdf",
+            "application/pdf",
+            Some("a".repeat(64)),
+            None,
+        )
+        .unwrap();
+        assert_eq!(document.file_name(), "file.pdf");
     }
 
     #[test]
