@@ -36,6 +36,355 @@ pub enum ArtifactKind {
     Document,
 }
 
+
+const MAX_URL_BYTES: usize = 2_048;
+const MAX_FILE_NAME_BYTES: usize = 255;
+const MAX_PARTICIPANTS: usize = 32;
+
+/// A user-authored note has a validated body and optional title.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct NotePayload {
+    body: String,
+    title: Option<String>,
+}
+
+impl NotePayload {
+    pub fn new(body: impl Into<String>, title: Option<String>) -> Result<Self, ArtifactError> {
+        let body = body.into();
+        if body.trim().is_empty() {
+            return Err(ArtifactError::MissingBody);
+        }
+        if !valid_multiline_text(&body, MAX_TEXT_BYTES) {
+            return Err(ArtifactError::InvalidBody);
+        }
+        if title.as_deref().is_some_and(|value| !valid_text(value, MAX_ISSUER_BYTES)) {
+            return Err(ArtifactError::InvalidTitle);
+        }
+        Ok(Self { body, title })
+    }
+
+    pub fn body(&self) -> &str {
+        &self.body
+    }
+
+    pub fn title(&self) -> Option<&str> {
+        self.title.as_deref()
+    }
+}
+
+/// A link is a validated HTTP(S) resource, not arbitrary text containing a URL.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LinkPayload {
+    url: String,
+    title: Option<String>,
+}
+
+impl LinkPayload {
+    pub fn new(url: impl Into<String>, title: Option<String>) -> Result<Self, ArtifactError> {
+        let url = url.into();
+        if !valid_http_url(&url) {
+            return Err(ArtifactError::InvalidUrl);
+        }
+        if title.as_deref().is_some_and(|value| !valid_text(value, MAX_ISSUER_BYTES)) {
+            return Err(ArtifactError::InvalidTitle);
+        }
+        Ok(Self { url, title })
+    }
+
+    pub fn url(&self) -> &str {
+        &self.url
+    }
+
+    pub fn title(&self) -> Option<&str> {
+        self.title.as_deref()
+    }
+}
+
+/// Message fields are populated only when the source provides them or the user confirms them.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MessagePayload {
+    body: String,
+    sender: Option<String>,
+    conversation_id: Option<String>,
+    participants: Vec<String>,
+}
+
+impl MessagePayload {
+    pub fn new(
+        body: impl Into<String>,
+        sender: Option<String>,
+        conversation_id: Option<String>,
+        participants: Vec<String>,
+    ) -> Result<Self, ArtifactError> {
+        let body = body.into();
+        if body.trim().is_empty() {
+            return Err(ArtifactError::MissingBody);
+        }
+        if !valid_multiline_text(&body, MAX_TEXT_BYTES) {
+            return Err(ArtifactError::InvalidBody);
+        }
+        if sender.as_deref().is_some_and(|value| !valid_text(value, MAX_ISSUER_BYTES)) {
+            return Err(ArtifactError::InvalidSender);
+        }
+        if conversation_id
+            .as_deref()
+            .is_some_and(|value| !valid_text(value, MAX_ID_BYTES))
+        {
+            return Err(ArtifactError::InvalidConversationId);
+        }
+        if participants.len() > MAX_PARTICIPANTS {
+            return Err(ArtifactError::TooManyParticipants);
+        }
+        for (index, participant) in participants.iter().enumerate() {
+            if !valid_text(participant, MAX_ISSUER_BYTES) {
+                return Err(ArtifactError::InvalidParticipant);
+            }
+            if participants[..index].contains(participant) {
+                return Err(ArtifactError::DuplicateParticipant);
+            }
+        }
+        Ok(Self {
+            body,
+            sender,
+            conversation_id,
+            participants,
+        })
+    }
+
+    pub fn body(&self) -> &str {
+        &self.body
+    }
+
+    pub fn sender(&self) -> Option<&str> {
+        self.sender.as_deref()
+    }
+
+    pub fn conversation_id(&self) -> Option<&str> {
+        self.conversation_id.as_deref()
+    }
+
+    pub fn participants(&self) -> &[String] {
+        &self.participants
+    }
+}
+
+/// A document needs a safe name, MIME type and either extracted text or a content hash.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DocumentPayload {
+    file_name: String,
+    mime_type: String,
+    content_hash: Option<String>,
+    extracted_text: Option<String>,
+}
+
+impl DocumentPayload {
+    pub fn new(
+        file_name: impl Into<String>,
+        mime_type: impl Into<String>,
+        content_hash: Option<String>,
+        extracted_text: Option<String>,
+    ) -> Result<Self, ArtifactError> {
+        let file_name = file_name.into();
+        let mime_type = mime_type.into();
+        if !valid_text(&file_name, MAX_FILE_NAME_BYTES)
+            || file_name == "."
+            || file_name == ".."
+            || file_name.contains('/')
+            || file_name.contains('\\')
+        {
+            return Err(ArtifactError::InvalidFileName);
+        }
+        if !valid_mime_type(&mime_type) {
+            return Err(ArtifactError::InvalidMimeType);
+        }
+        if content_hash.as_deref().is_some_and(|value| !is_sha256(value)) {
+            return Err(ArtifactError::InvalidContentHash);
+        }
+        if extracted_text
+            .as_deref()
+            .is_some_and(|value| !valid_multiline_text(value, MAX_TEXT_BYTES))
+        {
+            return Err(ArtifactError::InvalidExtractedText);
+        }
+        if content_hash.is_none() && extracted_text.is_none() {
+            return Err(ArtifactError::MissingDocumentContent);
+        }
+        Ok(Self {
+            file_name,
+            mime_type,
+            content_hash,
+            extracted_text,
+        })
+    }
+
+    pub fn file_name(&self) -> &str {
+        &self.file_name
+    }
+
+    pub fn mime_type(&self) -> &str {
+        &self.mime_type
+    }
+
+    pub fn content_hash(&self) -> Option<&str> {
+        self.content_hash.as_deref()
+    }
+
+    pub fn extracted_text(&self) -> Option<&str> {
+        self.extracted_text.as_deref()
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ArtifactError {
+    MissingBody,
+    InvalidBody,
+    InvalidTitle,
+    InvalidUrl,
+    InvalidSender,
+    InvalidConversationId,
+    InvalidParticipant,
+    TooManyParticipants,
+    DuplicateParticipant,
+    InvalidFileName,
+    InvalidMimeType,
+    InvalidContentHash,
+    InvalidExtractedText,
+    MissingDocumentContent,
+}
+
+impl std::fmt::Display for ArtifactError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let message = match self {
+            Self::MissingBody => "artifact requires a non-empty body",
+            Self::InvalidBody => "artifact body is oversized or contains unsupported control characters",
+            Self::InvalidTitle => "artifact title must be non-empty, bounded and contain no control characters",
+            Self::InvalidUrl => "link must be a valid HTTP(S) URL with a host and no embedded credentials",
+            Self::InvalidSender => "message sender must be non-empty and bounded",
+            Self::InvalidConversationId => "conversation ID must be non-empty and bounded",
+            Self::InvalidParticipant => "message participant must be non-empty and bounded",
+            Self::TooManyParticipants => "message has too many participants",
+            Self::DuplicateParticipant => "message participants must be unique",
+            Self::InvalidFileName => "document filename must be a safe bounded name, not a path",
+            Self::InvalidMimeType => "document MIME type must be a valid type/subtype token",
+            Self::InvalidContentHash => "document content hash must be a 64-character SHA-256 hex digest",
+            Self::InvalidExtractedText => "document extracted text is oversized or contains unsupported control characters",
+            Self::MissingDocumentContent => "document requires a content hash or extracted text",
+        };
+        formatter.write_str(message)
+    }
+}
+
+impl std::error::Error for ArtifactError {}
+
+/// A type-safe artifact payload. The variant is the semantic discriminator.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ArtifactPayload {
+    Note(NotePayload),
+    Link(LinkPayload),
+    Message(MessagePayload),
+    Document(DocumentPayload),
+}
+
+impl ArtifactPayload {
+    pub fn kind(&self) -> ArtifactKind {
+        match self {
+            Self::Note(_) => ArtifactKind::Note,
+            Self::Link(_) => ArtifactKind::Link,
+            Self::Message(_) => ArtifactKind::Message,
+            Self::Document(_) => ArtifactKind::Document,
+        }
+    }
+}
+
+fn valid_multiline_text(value: &str, max_bytes: usize) -> bool {
+    !value.trim().is_empty()
+        && value.len() <= max_bytes
+        && value.trim() == value
+        && !value
+            .chars()
+            .any(|character| character.is_control() && !matches!(character, '\n' | '\r' | '\t'))
+}
+
+fn valid_mime_type(value: &str) -> bool {
+    let Some((kind, subtype)) = value.split_once('/') else {
+        return false;
+    };
+    let valid_token = |part: &str| {
+        !part.is_empty()
+            && part.bytes().all(|byte| {
+                byte.is_ascii_alphanumeric() || b"!#/// Android/source observations. These are events, never entities by themselves.^_.+-".contains(&byte)
+            })
+    };
+    valid_token(kind) && valid_token(subtype) && !subtype.contains('/')
+}
+
+fn is_sha256(value: &str) -> bool {
+    value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+fn valid_http_url(value: &str) -> bool {
+    if value.len() > MAX_URL_BYTES
+        || value.trim() != value
+        || value.chars().any(char::is_whitespace)
+    {
+        return false;
+    }
+    let Some((scheme, remainder)) = value.split_once("://") else {
+        return false;
+    };
+    if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
+        return false;
+    }
+    let authority = remainder.split(['/', '?', '#']).next().unwrap_or_default();
+    if authority.is_empty() || authority.contains('@') {
+        return false;
+    }
+
+    let host = if let Some(bracketed) = authority.strip_prefix('[') {
+        let Some((address, suffix)) = bracketed.split_once(']') else {
+            return false;
+        };
+        if address.parse::<std::net::Ipv6Addr>().is_err() || !valid_port_suffix(suffix) {
+            return false;
+        }
+        return true;
+    } else {
+        let (host, suffix) = authority
+            .split_once(':')
+            .map_or((authority, ""), |(host, port)| (host, port));
+        if !valid_port_suffix(suffix) {
+            return false;
+        }
+        host
+    };
+
+    if host.is_empty() || host.len() > 253 {
+        return false;
+    }
+    if host.parse::<std::net::Ipv4Addr>().is_ok() {
+        return true;
+    }
+    host.split('.').all(|label| {
+        !label.is_empty()
+            && label.len() <= 63
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+    })
+}
+
+fn valid_port_suffix(suffix: &str) -> bool {
+    if suffix.is_empty() {
+        return true;
+    }
+    let Some(port) = suffix.strip_prefix(':') else {
+        return false;
+    };
+    port.parse::<u16>().is_ok_and(|value| value > 0)
+}
+
 /// Android/source observations. These are events, never entities by themselves.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ObservationKind {
@@ -254,7 +603,7 @@ pub enum ReviewState {
 /// A candidate target is either a content artifact or a validated offer.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ClassificationTarget {
-    Artifact(ArtifactKind),
+    Artifact(ArtifactPayload),
     Offer(OfferPayload),
 }
 
@@ -502,10 +851,10 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(
+        assert!(matches!(
             value.target,
-            Some(ClassificationTarget::Artifact(ArtifactKind::Note))
-        );
+            Some(ClassificationTarget::Artifact(ArtifactPayload::Note(_)))
+        ));
         assert_eq!(value.method, Some(ClassificationMethod::ExplicitUser));
         assert_eq!(value.confidence_basis_points, None);
         assert_eq!(value.review_state, ReviewState::Confirmed);
@@ -643,7 +992,9 @@ mod tests {
     fn suggestions_require_bounded_confidence_and_a_reason() {
         let missing_confidence = CaptureClassification::new(
             evidence_id(),
-            Some(ClassificationTarget::Artifact(ArtifactKind::Message)),
+            Some(ClassificationTarget::Artifact(ArtifactPayload::Message(
+                MessagePayload::new("A real message", None, None, vec![]).unwrap()
+            ))),
             Some(ClassificationMethod::DeterministicRule),
             None,
             ReviewState::NeedsReview,
@@ -656,7 +1007,9 @@ mod tests {
 
         let invalid_confidence = CaptureClassification::suggestion(
             evidence_id(),
-            ClassificationTarget::Artifact(ArtifactKind::Message),
+            ClassificationTarget::Artifact(ArtifactPayload::Message(
+                MessagePayload::new("A real message", None, None, vec![]).unwrap()
+            )),
             ClassificationMethod::ModelSuggestion,
             10_001,
             "Candidate",
@@ -687,7 +1040,9 @@ mod tests {
     fn explicit_user_choice_cannot_claim_inferred_confidence() {
         let result = CaptureClassification::new(
             evidence_id(),
-            Some(ClassificationTarget::Artifact(ArtifactKind::Link)),
+            Some(ClassificationTarget::Artifact(ArtifactPayload::Link(
+                LinkPayload::new("https://example.com", None).unwrap()
+            ))),
             Some(ClassificationMethod::ExplicitUser),
             Some(10_000),
             ReviewState::Confirmed,
