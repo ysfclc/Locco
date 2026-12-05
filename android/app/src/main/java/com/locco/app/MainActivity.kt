@@ -2,9 +2,13 @@ package com.locco.app
 
 import android.content.Intent
 import android.os.Bundle
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
@@ -17,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -32,7 +37,8 @@ internal data class Note(val id: String, val text: String, val time: Long)
 internal data class Session(val id: String, val title: String, val time: Long, val notes: List<Note>)
 
 internal data class SharedCapture(val token: String, val text: String, val title: String?, val error: String? = null)
-private enum class LoccoTab { Capture, Timeline, Library, Review, Observe }
+private enum class LoccoTab { Home, Library, Activity }
+private enum class LoccoSecondaryRoute { Capture, Review, Settings }
 
 class MainActivity : ComponentActivity() {
     private var incomingCapture by mutableStateOf<SharedCapture?>(null)
@@ -40,7 +46,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         incomingCapture = parseSharedText(intent)
-        setContent { LoccoCore(incomingCapture) }
+        setContent { LoccoAppRoot(incomingCapture) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -63,13 +69,44 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun LoccoCore(sharedCapture: SharedCapture?) {
+private fun LoccoAppRoot(sharedCapture: SharedCapture?) {
+    val context = LocalContext.current
+    var themeMode by remember(context) { mutableStateOf(LoccoPreferences.readThemeMode(context)) }
+    val darkTheme = when (themeMode) {
+        LoccoThemeMode.SYSTEM -> isSystemInDarkTheme()
+        LoccoThemeMode.LIGHT -> false
+        LoccoThemeMode.DARK -> true
+    }
+    LoccoTheme(darkTheme = darkTheme) {
+        LoccoCore(
+            sharedCapture = sharedCapture,
+            themeMode = themeMode,
+            onThemeModeChange = { mode ->
+                themeMode = mode
+                LoccoPreferences.writeThemeMode(context, mode)
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+private fun unusedMaterial3OptInMarker() = Unit
+
+@Composable
+@OptIn(ExperimentalMaterial3Api::class)
+private fun LoccoCore(
+    sharedCapture: SharedCapture?,
+    themeMode: LoccoThemeMode,
+    onThemeModeChange: (LoccoThemeMode) -> Unit
+) {
     val context = LocalContext.current
     val databaseResult = remember(context) { runCatching { LoccoDatabase.create(context.applicationContext) } }
     val database = databaseResult.getOrNull()
     val scope = rememberCoroutineScope()
 
-    var selectedTab by remember { mutableStateOf(LoccoTab.Capture) }
+    var selectedTab by remember { mutableStateOf(LoccoTab.Home) }
+    var secondaryRoute by remember { mutableStateOf<LoccoSecondaryRoute?>(null) }
+    var librarySection by remember { mutableStateOf(LibrarySection.EVIDENCE) }
     var captureText by remember { mutableStateOf("") }
     var captureTitle by remember { mutableStateOf("") }
     var captureLocator by remember { mutableStateOf("") }
@@ -101,7 +138,8 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
 
     LaunchedEffect(sharedCapture?.token) {
         sharedCapture?.let { incoming ->
-            selectedTab = LoccoTab.Capture
+            selectedTab = LoccoTab.Home
+            secondaryRoute = LoccoSecondaryRoute.Capture
             captureError = incoming.error
             captureNotice = if (incoming.error == null) "Shared text received. Review it before saving." else null
             if (incoming.error == null) {
@@ -127,7 +165,8 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
             result.onSuccess {
                 sessions = (sessions + session).sortedWith(compareByDescending<Session> { it.time }.thenBy { it.id })
                 activeSessionId = session.id
-                selectedTab = LoccoTab.Capture
+                selectedTab = LoccoTab.Home
+                secondaryRoute = LoccoSecondaryRoute.Capture
                 captureNotice = "Session created. Add your first note below."
             }.onFailure { failure ->
                 sessionError = failure.message ?: "Locco could not create this session."
@@ -363,7 +402,8 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
                 captureLocator = ""
                 captureKind = "manual_text"
                 captureIntent = CaptureIntent.NOTE
-                selectedTab = if (selectedIntent == CaptureIntent.UNCLASSIFIED) LoccoTab.Review else LoccoTab.Capture
+                selectedTab = LoccoTab.Home
+                secondaryRoute = if (selectedIntent == CaptureIntent.UNCLASSIFIED) LoccoSecondaryRoute.Review else null
                 reloadReviewQueue()
 
                 reloadTimeline()
@@ -387,100 +427,172 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
         }
     }
 
-    MaterialTheme(
-        colorScheme = darkColorScheme(
-            primary = Color(0xFF93A5FF), secondary = Color(0xFF84DCC9),
-            background = Color(0xFF0B0E13), surface = Color(0xFF171C26)
-        )
-    ) {
-        Surface(Modifier.fillMaxSize(), color = Color(0xFF0B0E13)) {
-            Column(Modifier.fillMaxSize()) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("LOCCO", color = Color(0xFF93A5FF), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.weight(1f))
+    BackHandler(enabled = secondaryRoute != null) {
+        secondaryRoute = null
+    }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                title = {
                     Text(
-                        when (selectedTab) {
-                            LoccoTab.Capture -> "Capture"
-                            LoccoTab.Timeline -> "Timeline"
-                            LoccoTab.Library -> "Notes"
-                            LoccoTab.Review -> "Review"
-                            LoccoTab.Observe -> "Activity"
+                        when (secondaryRoute) {
+                            LoccoSecondaryRoute.Capture -> "Capture"
+                            LoccoSecondaryRoute.Review -> "Review"
+                            LoccoSecondaryRoute.Settings -> "Settings"
+                            null -> when (selectedTab) {
+                                LoccoTab.Home -> "Locco"
+                                LoccoTab.Library -> "Library"
+                                LoccoTab.Activity -> "Activity"
+                            }
                         },
-                        color = Color.White, style = MaterialTheme.typography.titleMedium
+                        style = MaterialTheme.typography.titleLarge
                     )
-                }
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    when (selectedTab) {
-                        LoccoTab.Capture -> CaptureScreen(
-                            activeSession = activeSession,
-                            text = captureText,
-                            onTextChange = {
-                                if (it.toByteArray(StandardCharsets.UTF_8).size <= CaptureKernel.MAX_CONTENT_BYTES) {
-                                    captureText = it
-                                    captureError = null
-                                } else captureError = "Capture text is limited to 64 KiB."
-                            },
-                            title = captureTitle,
-                            onTitleChange = { captureTitle = it; captureError = null },
-                            locator = captureLocator,
-                            onLocatorChange = { captureLocator = it; captureError = null },
-                            sourceKind = captureKind,
-                            intent = captureIntent,
-                            onIntentChange = { captureIntent = it; captureError = null },
-                            notice = captureNotice,
-                            error = captureError ?: storageError,
-                            sessionError = sessionError,
-                            isSaving = isSaving,
-                            onSave = ::saveCapture,
-                            onNewSession = ::createSession,
-                            onOpenSessions = { selectedTab = LoccoTab.Library },
-                            onViewTimeline = { selectedTab = LoccoTab.Timeline }
-                        )
-                        LoccoTab.Timeline -> TimelineScreen(
-                            entries = timeline,
-                            classificationsByEvidenceId = classificationsByEvidenceId,
-                            isLoading = isTimelineLoading,
-                            error = timelineError ?: storageError,
-                            hasMore = nextCursor != null,
-                            onRefresh = ::reloadTimeline,
-                            onLoadOlder = ::loadOlder
-                        )
-                        LoccoTab.Library -> SessionLibraryScreen(
-                            sessions = sessions,
-                            error = sessionError,
-                            onOpen = { session -> activeSessionId = session.id; selectedTab = LoccoTab.Capture },
-                            onNew = ::createSession
-                        )
-                        LoccoTab.Review -> ReviewScreen(
-                            items = reviewItems,
-                            isLoading = isReviewLoading,
-                            isSaving = isSaving,
-                            error = reviewError ?: storageError,
-                            onRefresh = ::reloadReviewQueue,
-                            onSaveAsNote = { resolveReviewItem(it, CaptureIntent.NOTE) },
-                            onSaveAsLink = { resolveReviewItem(it, CaptureIntent.LINK) }
-                        )
-                        LoccoTab.Observe -> ObserverScreen()
+                },
+                navigationIcon = {
+                    if (secondaryRoute != null) {
+                        IconButton(onClick = { secondaryRoute = null }) {
+                            Icon(painterResource(R.drawable.ic_back), contentDescription = "Back")
+                        }
                     }
-                }
-                NavigationBar(containerColor = Color(0xFF111722), contentColor = Color.White) {
+                },
+                actions = {
+                    if (secondaryRoute == null) {
+                        IconButton(onClick = { secondaryRoute = LoccoSecondaryRoute.Settings }) {
+                            Icon(painterResource(R.drawable.ic_settings), contentDescription = "Settings")
+                        }
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface,
+                    navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
+                    actionIconContentColor = MaterialTheme.colorScheme.onSurface
+                )
+            )
+        },
+        bottomBar = {
+            if (secondaryRoute == null) {
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                ) {
                     listOf(
-                        LoccoTab.Capture to "Capture",
-                        LoccoTab.Timeline to "Timeline",
-                        LoccoTab.Library to "Sessions",
-                        LoccoTab.Review to "Review",
-                        LoccoTab.Observe to "Activity"
-                    ).forEach { (tab, label) ->
+                        Triple(LoccoTab.Home, "Home", R.drawable.ic_home),
+                        Triple(LoccoTab.Library, "Library", R.drawable.ic_library),
+                        Triple(LoccoTab.Activity, "Activity", R.drawable.ic_activity)
+                    ).forEach { (tab, label, icon) ->
                         NavigationBarItem(
                             selected = selectedTab == tab,
                             onClick = { selectedTab = tab },
-                            icon = {},
+                            icon = { Icon(painterResource(icon), contentDescription = null) },
                             label = { Text(label) }
                         )
                     }
+                }
+            }
+        },
+        floatingActionButton = {
+            if (secondaryRoute == null && selectedTab != LoccoTab.Home) {
+                FloatingActionButton(onClick = { secondaryRoute = LoccoSecondaryRoute.Capture }) {
+                    Icon(painterResource(R.drawable.ic_add), contentDescription = "Capture")
+                }
+            }
+        }
+    ) { innerPadding ->
+        Box(Modifier.fillMaxSize().padding(innerPadding)) {
+            when (secondaryRoute) {
+                LoccoSecondaryRoute.Capture -> CaptureScreen(
+                    activeSession = activeSession,
+                    text = captureText,
+                    onTextChange = {
+                        if (it.toByteArray(StandardCharsets.UTF_8).size <= CaptureKernel.MAX_CONTENT_BYTES) {
+                            captureText = it
+                            captureError = null
+                        } else captureError = "Capture text is limited to 64 KiB."
+                    },
+                    title = captureTitle,
+                    onTitleChange = { captureTitle = it; captureError = null },
+                    locator = captureLocator,
+                    onLocatorChange = { captureLocator = it; captureError = null },
+                    sourceKind = captureKind,
+                    intent = captureIntent,
+                    onIntentChange = { captureIntent = it; captureError = null },
+                    notice = captureNotice,
+                    error = captureError ?: storageError,
+                    sessionError = sessionError,
+                    isSaving = isSaving,
+                    onSave = ::saveCapture,
+                    onNewSession = ::createSession,
+                    onOpenSessions = {
+                        secondaryRoute = null
+                        selectedTab = LoccoTab.Library
+                        librarySection = LibrarySection.SESSIONS
+                    },
+                    onViewTimeline = {
+                        secondaryRoute = null
+                        selectedTab = LoccoTab.Library
+                        librarySection = LibrarySection.EVIDENCE
+                    }
+                )
+                LoccoSecondaryRoute.Review -> ReviewScreen(
+                    items = reviewItems,
+                    isLoading = isReviewLoading,
+                    isSaving = isSaving,
+                    error = reviewError ?: storageError,
+                    onRefresh = ::reloadReviewQueue,
+                    onSaveAsNote = { resolveReviewItem(it, CaptureIntent.NOTE) },
+                    onSaveAsLink = { resolveReviewItem(it, CaptureIntent.LINK) }
+                )
+                LoccoSecondaryRoute.Settings -> SettingsScreen(
+                    themeMode = themeMode,
+                    onThemeModeChange = onThemeModeChange,
+                    databaseReady = database != null,
+                    storageError = storageError,
+                    onManageActivity = {
+                        secondaryRoute = null
+                        selectedTab = LoccoTab.Activity
+                    },
+                    onOpenAndroidSettings = {
+                        context.startActivity(
+                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+                        )
+                    }
+                )
+                null -> when (selectedTab) {
+                    LoccoTab.Home -> HomeScreen(
+                        recentEntries = timeline.take(3),
+                        classificationsByEvidenceId = classificationsByEvidenceId,
+                        reviewCount = reviewItems.size,
+                        isLoading = isTimelineLoading,
+                        error = timelineError ?: storageError,
+                        onCapture = { secondaryRoute = LoccoSecondaryRoute.Capture },
+                        onOpenReview = { secondaryRoute = LoccoSecondaryRoute.Review },
+                        onOpenLibrary = {
+                            selectedTab = LoccoTab.Library
+                            librarySection = LibrarySection.EVIDENCE
+                        }
+                    )
+                    LoccoTab.Library -> LibraryScreen(
+                        section = librarySection,
+                        onSectionChange = { librarySection = it },
+                        entries = timeline,
+                        classificationsByEvidenceId = classificationsByEvidenceId,
+                        sessions = sessions,
+                        isLoading = isTimelineLoading,
+                        error = timelineError ?: storageError,
+                        sessionError = sessionError,
+                        hasMore = nextCursor != null,
+                        onRefresh = ::reloadTimeline,
+                        onLoadOlder = ::loadOlder,
+                        onOpenSession = { session ->
+                            activeSessionId = session.id
+                            secondaryRoute = LoccoSecondaryRoute.Capture
+                        },
+                        onNewSession = ::createSession
+                    )
+                    LoccoTab.Activity -> ObserverScreen()
                 }
             }
         }
