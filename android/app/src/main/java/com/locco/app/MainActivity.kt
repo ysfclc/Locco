@@ -90,6 +90,7 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
     var storageError by remember { mutableStateOf(databaseResult.exceptionOrNull()?.message) }
     var reviewItems by remember { mutableStateOf<List<CaptureReviewItem>>(emptyList()) }
     var isReviewLoading by remember { mutableStateOf(false) }
+    var reviewRefreshGeneration by remember { mutableStateOf(0) }
     var reviewError by remember { mutableStateOf<String?>(null) }
 
     DisposableEffect(database) {
@@ -154,19 +155,22 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
 
     fun reloadReviewQueue() {
         val db = database ?: return
-        if (isReviewLoading) return
+        val generation = reviewRefreshGeneration + 1
+        reviewRefreshGeneration = generation
         scope.launch {
             isReviewLoading = true
             val result = withContext(Dispatchers.IO) {
                 runCatching { db.readCaptureReviewItems(limit = 100) }
             }
-            result.onSuccess {
-                reviewItems = it
-                reviewError = null
-            }.onFailure { failure ->
-                reviewError = failure.message ?: "Locco could not load items awaiting review."
+            if (generation == reviewRefreshGeneration) {
+                result.onSuccess {
+                    reviewItems = it
+                    reviewError = null
+                }.onFailure { failure ->
+                    reviewError = failure.message ?: "Locco could not load items awaiting review."
+                }
+                isReviewLoading = false
             }
-            isReviewLoading = false
         }
     }
 
