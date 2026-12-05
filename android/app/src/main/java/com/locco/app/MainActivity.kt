@@ -19,7 +19,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -88,9 +87,6 @@ private fun LoccoAppRoot(sharedCapture: SharedCapture?) {
         )
     }
 }
-
-@OptIn(ExperimentalMaterial3Api::class)
-private fun unusedMaterial3OptInMarker() = Unit
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
@@ -625,35 +621,35 @@ private fun CaptureScreen(
             .padding(horizontal = 18.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Keep what matters.", color = Color.White, style = MaterialTheme.typography.headlineLarge)
+        Text("Keep what matters.", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineLarge)
         if (intent == CaptureIntent.NOTE) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(activeSession?.title ?: "New session on save", color = Color.White, fontWeight = FontWeight.SemiBold)
-                    Text("${activeSession?.notes?.size ?: 0} notes in this session", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                    Text(activeSession?.title ?: "New session on save", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
+                    Text("${activeSession?.notes?.size ?: 0} notes in this session", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 }
                 TextButton(onClick = onOpenSessions) { Text("Switch") }
                 TextButton(onClick = onNewSession, enabled = !isSaving) { Text("New") }
             }
             if (activeSession == null) {
-                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF171F2C))) {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                     Text("Save your first note to create a session, or start an empty session with New.",
-                        color = Color.Gray, modifier = Modifier.padding(14.dp), style = MaterialTheme.typography.bodySmall)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(14.dp), style = MaterialTheme.typography.bodySmall)
                 }
             } else if (activeSession.notes.isNotEmpty()) {
-                Text("Session notes", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                Text("Session notes", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
                 activeSession.notes.forEach { note ->
-                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF171F2C))) {
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(note.text, color = Color(0xFFE5EAF2), style = MaterialTheme.typography.bodyMedium)
+                            Text(note.text, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium)
                             Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(note.time)),
-                                color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
             }
         }
-        Text("Choose how Locco should keep this content.", color = Color.Gray, style = MaterialTheme.typography.bodyMedium)
+        Text("Choose how Locco should keep this content.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -680,16 +676,16 @@ private fun CaptureScreen(
         if (intent == CaptureIntent.UNCLASSIFIED) {
             Text(
                 "Locco will preserve the original evidence without guessing what it means.",
-                color = Color(0xFFBDEFE2),
+                color = MaterialTheme.colorScheme.secondary,
                 style = MaterialTheme.typography.bodySmall
             )
         }
         if (sourceKind == "shared_text" && notice != null) {
-            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF182B35))) {
-                Text(notice, color = Color(0xFFBDEFE2), modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                Text(notice, color = MaterialTheme.colorScheme.secondary, modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
             }
         } else if (notice != null) {
-            Text(notice, color = Color(0xFFBDEFE2), style = MaterialTheme.typography.bodySmall)
+            Text(notice, color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
         }
         OutlinedTextField(
             value = text, onValueChange = onTextChange, modifier = Modifier.fillMaxWidth(), enabled = !isSaving,
@@ -722,7 +718,7 @@ private fun CaptureScreen(
             }
         }
         Text("Original content and source evidence are stored locally in encrypted storage.",
-            color = Color.Gray, style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall,
             modifier = Modifier.align(Alignment.CenterHorizontally))
     }
 }
@@ -739,10 +735,10 @@ private fun ReviewScreen(
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Needs your judgement", color = Color.White, style = MaterialTheme.typography.headlineSmall)
+                Text("Needs your judgement", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineSmall)
                 Text(
                     if (items.isEmpty()) "No pending interpretations" else "${items.size} items awaiting review",
-                    color = Color.Gray,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall
                 )
             }
@@ -757,15 +753,15 @@ private fun ReviewScreen(
             }
         } else if (items.isEmpty() && error != null) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text("The review queue is unavailable. Refresh to try again.", color = Color.Gray)
+                Text("The review queue is unavailable. Refresh to try again.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else if (items.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("You're all caught up.", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                    Text("You're all caught up.", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
                     Text(
                         "Shared content without a clear type will wait here until you decide what it is.",
-                        color = Color.Gray,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
@@ -777,34 +773,34 @@ private fun ReviewScreen(
                 contentPadding = PaddingValues(vertical = 12.dp)
             ) {
                 items(items, key = { it.classification.id }) { item ->
-                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF171F2C))) {
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
                                 item.source.title ?: item.source.kind.replace('_', ' '),
-                                color = Color.White,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 fontWeight = FontWeight.SemiBold,
                                 style = MaterialTheme.typography.titleMedium
                             )
                             Text(
                                 item.classification.targetKind?.replace('_', ' ') ?: "Unclassified",
-                                color = Color(0xFFB8C2D3),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 style = MaterialTheme.typography.labelSmall
                             )
                             Text(
                                 "${item.source.kind.replace('_', ' ')} · ${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(item.evidence.capturedAt))}",
-                                color = Color.Gray,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 style = MaterialTheme.typography.labelSmall
                             )
                             Text(
                                 item.evidence.excerpt ?: "Content text is unavailable; only its evidence reference is retained.",
-                                color = Color(0xFFE5EAF2),
+                                color = MaterialTheme.colorScheme.onSurface,
                                 style = MaterialTheme.typography.bodyMedium
                             )
                             item.source.locator?.let { locator ->
-                                Text(locator, color = Color(0xFF93A5FF), style = MaterialTheme.typography.labelSmall)
+                                Text(locator, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
                             }
                             item.classification.reason?.let {
-                                Text(it, color = Color(0xFFB8C2D3), style = MaterialTheme.typography.bodySmall)
+                                Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(
@@ -839,8 +835,8 @@ internal fun TimelineScreen(
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Your evidence", color = Color.White, style = MaterialTheme.typography.headlineSmall)
-                Text("${entries.size} items loaded", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                Text("Your evidence", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineSmall)
+                Text("${entries.size} items loaded", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
             TextButton(onClick = onRefresh, enabled = !isLoading) { Text("Refresh") }
         }
@@ -848,8 +844,8 @@ internal fun TimelineScreen(
         if (entries.isEmpty() && !isLoading) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Nothing captured yet.", color = Color.White, style = MaterialTheme.typography.titleMedium)
-                    Text("Save text from Capture or share it here from another app.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                    Text("Nothing captured yet.", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
+                    Text("Save text from Capture or share it here from another app.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 }
             }
         } else {
@@ -859,16 +855,16 @@ internal fun TimelineScreen(
                 contentPadding = PaddingValues(vertical = 12.dp)
             ) {
                 items(entries, key = { it.evidence.id }) { entry ->
-                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF171F2C))) {
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
                                 entry.source.title ?: entry.source.kind.replace('_', ' '),
-                                color = Color.White, fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold,
                                 style = MaterialTheme.typography.titleMedium
                             )
                             Text(
                                 "${entry.source.kind.replace('_', ' ')} · ${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(entry.evidence.capturedAt))}",
-                                color = Color.Gray, style = MaterialTheme.typography.labelSmall
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall
                             )
                             val classification = classificationsByEvidenceId[entry.evidence.id]
                             val semanticStatus = when {
@@ -879,15 +875,15 @@ internal fun TimelineScreen(
                                     classification.targetKind?.let { "Rejected: ${it.replace('_', ' ')}" } ?: "Rejected"
                                 else -> classification.targetKind?.replace('_', ' ') ?: "Unclassified"
                             }
-                            Text(semanticStatus, color = Color(0xFFB8C2D3), style = MaterialTheme.typography.labelSmall)
+                            Text(semanticStatus, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                             val excerpt = entry.evidence.excerpt
                             Text(
                                 excerpt?.let { if (it.length > 520) it.take(520) + "…" else it }
                                     ?: entry.evidence.contentHash.orEmpty(),
-                                color = Color(0xFFE5EAF2), style = MaterialTheme.typography.bodyMedium
+                                color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium
                             )
                             entry.source.locator?.let {
-                                Text(it, color = Color(0xFF93A5FF), style = MaterialTheme.typography.labelSmall)
+                                Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
                             }
                         }
                     }
@@ -898,7 +894,7 @@ internal fun TimelineScreen(
                             Text(if (isLoading) "Loading…" else "Load older evidence")
                         }
                     } else if (entries.isNotEmpty()) {
-                        Text("You’re up to date.", color = Color.Gray, style = MaterialTheme.typography.labelSmall,
+                        Text("You’re up to date.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall,
                             modifier = Modifier.fillMaxWidth().padding(12.dp))
                     }
                 }
@@ -918,8 +914,8 @@ internal fun SessionLibraryScreen(
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Sessions", color = Color.White, style = MaterialTheme.typography.headlineSmall)
-                Text("${sessions.size} saved sessions", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                Text("Sessions", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineSmall)
+                Text("${sessions.size} saved sessions", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
             Button(onClick = onNew) { Text("New session") }
         }
@@ -927,8 +923,8 @@ internal fun SessionLibraryScreen(
         if (sessions.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("No sessions yet.", color = Color.White, style = MaterialTheme.typography.titleMedium)
-                    Text("Create a session and start adding notes.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                    Text("No sessions yet.", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
+                    Text("Create a session and start adding notes.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 }
             }
         } else {
@@ -936,15 +932,15 @@ internal fun SessionLibraryScreen(
                 contentPadding = PaddingValues(vertical = 12.dp)) {
                 items(sessions, key = { it.id }) { session ->
                     Card(Modifier.fillMaxWidth().clickable { onOpen(session) },
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF171F2C))) {
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(session.title, color = Color.White, fontWeight = FontWeight.SemiBold)
+                            Text(session.title, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
                             Text("${session.notes.size} notes · ${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(session.time))}",
-                                color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                             session.notes.takeLast(2).forEach { note ->
-                                Text(note.text, color = Color(0xFFE5EAF2), maxLines = 2, style = MaterialTheme.typography.bodySmall)
+                                Text(note.text, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, style = MaterialTheme.typography.bodySmall)
                             }
-                            Text("Open session", color = Color(0xFF93A5FF), style = MaterialTheme.typography.labelMedium)
+                            Text("Open session", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
