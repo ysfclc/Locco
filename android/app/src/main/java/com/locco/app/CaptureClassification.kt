@@ -295,3 +295,10 @@ private fun JSONArray.strictString(index: Int): String {
     require(value is String) { "Array entries must be stored as text" }
     return value
 }
+
+/** A pending interpretation with the immutable evidence and acquisition provenance needed to review it. */
+internal data class CaptureReviewItem(
+    val classification: StoredCaptureClassification,
+    val evidence: EvidenceEntry,
+    val source: SourceEntry
+)
