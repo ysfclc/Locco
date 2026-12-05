@@ -24,6 +24,8 @@ Arguments, in order:
 
 The native method returns an empty string only on success. A non-empty string is a human-readable validation error. A null JNI response is treated as validator failure and must fail closed.
 
+The JNI boundary rejects any individual string over 65,536 UTF-8 bytes, payload arrays over 40 fields, and aggregate payload-field data over 131,072 UTF-8 bytes before allocating the full field vector. Unclassified is represented only by a null target discriminator; the literal string `unclassified` is rejected.
+
 ## Payload field order
 
 Null means absent for optional fields. Empty strings are not a substitute for null and are validated as actual input.
