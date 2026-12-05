@@ -48,9 +48,9 @@ class CaptureClassificationFactoryTest {
     }
 
     @Test
-    fun reviewLaterNeverInventsASemanticTargetOrMethod() {
+    fun unclassifiedCaptureNeverInventsASemanticTargetOrMethod() {
         val draft = CaptureClassificationFactory.create(
-            intent = CaptureIntent.REVIEW_LATER,
+            intent = CaptureIntent.UNCLASSIFIED,
             evidenceId = "evidence-share",
             evidenceText = "An ordinary message, not an offer",
             sourceUrl = null,
@@ -63,7 +63,7 @@ class CaptureClassificationFactoryTest {
         assertNull(draft.confidenceBasisPoints)
         assertEquals(CaptureReviewState.NEEDS_REVIEW, draft.reviewState)
         assertEquals(
-            "The user chose to leave this shared content unclassified for later review.",
+            "No semantic type has been assigned; the original evidence is awaiting review.",
             draft.reason
         )
     }
