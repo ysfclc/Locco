@@ -356,7 +356,7 @@ The main-branch `MainActivity.kt` caller was confirmed to call only `storeSessio
 
 [PR #32](https://github.com/ysfclc/Locco/pull/32) is open and draft, stacked on PR #30. Its branch is `feature/locco-explicit-capture-intent-v1`.
 
-Latest observed head at this handoff update: `715d4071d8ea7e803e38e34c30836b715e7b3a4a`. Re-fetch because further commits may have landed.
+Latest observed head at this handoff update: `00fd8a2375d7413d98a3c0365d860650264e76a5`. Re-fetch because further commits may have landed.
 
 Scope:
 - Explicit capture intents: Note, Link, Unclassified.
@@ -369,11 +369,13 @@ Scope:
 - PR #30 contract/ADR docs now accurately state the validator, persistence adapter and still-pending Compose integration/review UI status.
 
 PR #32 CI at last check:
-- Earlier PR #32 head `2c5a682...` failed Kotlin compilation because `EvidenceEntry.excerpt` is nullable at the type boundary. The caller now requires the prepared excerpt before creating the classification; this fix is on head `715d4071...` and must be re-verified by CI.
-- Android debug APK run `47539393220`: IN PROGRESS.
-- Security/policy run `47539393190`: IN PROGRESS.
-- Change governance run `47539393138`: PASS after correcting the PR body to satisfy the mandatory change-contract sections.
-- The earlier governance failures and compile failure are historical runs on earlier states, not proof of the current head.
+- Earlier PR #32 head `2c5a682...` failed Kotlin compilation because `EvidenceEntry.excerpt` is nullable at the type boundary. The caller now requires the prepared excerpt before creating the classification; that fix is included in the later branch history.
+- A further review-integrity guard now requires the revision the user inspected; stale review decisions fail closed rather than appending over a newer decision.
+- The FFI contract and ADR docs were updated to reflect the PR #32 Compose integration and remaining product/device gates.
+- Android debug APK run `47539699801`: IN PROGRESS.
+- Security/policy run `47539699849`: PENDING.
+- Change governance run `47539699907`: PASS.
+- Earlier governance and compile failures are historical runs on earlier heads, not results for the current head.
 - No local tests: `/testbed` is not mounted in this session.
 - No independent review, emulator walkthrough or physical Redmi test.
 - No APK released.
