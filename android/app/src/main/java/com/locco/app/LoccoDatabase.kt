@@ -309,6 +309,30 @@ internal class LoccoDatabase private constructor(
     fun readCaptureReviewQueue(limit: Int = 100): List<StoredCaptureClassification> =
         readCaptureClassifications(limit = limit, reviewState = CaptureReviewState.NEEDS_REVIEW)
 
+    /** Read the latest semantic interpretation for a bounded set of timeline evidence IDs. */
+    fun readCaptureClassificationsForEvidence(evidenceIds: List<String>): Map<String, StoredCaptureClassification> {
+        val ids = evidenceIds.distinct()
+        require(ids.size <= 500) { "A classification lookup is limited to 500 evidence IDs" }
+        if (ids.isEmpty()) return emptyMap()
+        require(ids.all(String::isNotBlank)) { "Evidence IDs must not be blank" }
+        val placeholders = ids.joinToString(",") { "?" }
+        val result = linkedMapOf<String, StoredCaptureClassification>()
+        readableDatabase.rawQuery(
+            "SELECT c.id,c.evidence_id,c.revision,c.schema_version,c.target_kind,c.payload_json," +
+                "c.method,c.confidence_basis_points,c.review_state,c.reason,c.created_at " +
+                "FROM capture_classifications c WHERE c.evidence_id IN ($placeholders) AND " +
+                "c.revision=(SELECT MAX(latest.revision) FROM capture_classifications latest " +
+                "WHERE latest.evidence_id=c.evidence_id) ORDER BY c.evidence_id ASC",
+            ids.toTypedArray()
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val classification = readCaptureClassification(cursor)
+                result[classification.evidenceId] = classification
+            }
+        }
+        return result
+    }
+
     /** Latest review-needed interpretations joined to their original evidence and source. */
     fun readCaptureReviewItems(limit: Int = 100): List<CaptureReviewItem> {
         val result = mutableListOf<CaptureReviewItem>()
