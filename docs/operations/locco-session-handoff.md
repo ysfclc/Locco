@@ -374,9 +374,10 @@ PR #32 CI at last check:
 - The evidence timeline now displays the latest semantic status for loaded evidence IDs without modifying the evidence itself; generation guards prevent stale page loads from hiding newer captures.
 - The FFI contract and ADR docs were updated to reflect the PR #32 Compose integration and remaining product/device gates.
 - Current branch comparison: 25 commits ahead of PR #30 base, 0 behind.
-- Android debug APK run `47540416498`: IN PROGRESS.
-- Security/policy run `47540416414`: QUEUED.
-- Change governance run `47540416497`: PASS.
+- Android debug APK run `47540416498`: PASS — Rust libraries built, debug APK assembled/uploaded, Android unit tests passed, and emulator instrumentation completed 38/38 tests with 0 skipped and 0 failed.
+- Security/policy run `47540416414`: PASS.
+- Change governance runs `47540416497` and `47540976790`: PASS (the latter validates the final PR body).
+- PR #31 handoff-document branch head `daf15ca0b7bbb98193d703676e4d78c7e6a80b0c`: governance and security/policy PASS.
 - Earlier governance and compile failures are historical runs on earlier heads, not results for the current head.
 - No local tests: `/testbed` is not mounted in this session.
 - No independent review, emulator walkthrough or physical Redmi test.
