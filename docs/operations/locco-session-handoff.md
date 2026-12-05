@@ -405,3 +405,42 @@ No PR #28–#32 merge, signed APK delivery or physical-device acceptance is clai
 - `main` remains `3a2f06d0e5a5bf1178a396af0886a827dbd626e3`; no app source or schema has been merged to main.
 - The reported installed-APK offer issue remains unverified. No release-signed APK, in-place device upgrade or physical-device acceptance is claimed.
 - The next gate is independent review and safe stack merge planning; after that, proceed with the full native workspace redesign under #24. Do not mark the product complete based only on the current capture vertical slice.
+
+
+## Update — native workspace preview APK (2026-12-05)
+
+### New implementation stack
+
+- PR #32, `feature/locco-explicit-capture-intent-v1`, current head observed `d18a6ebdd66346d6cc09276c9e1dadd681767cf9`, remains open/draft and is based on PR #30.
+- PR #33, [native workspace](https://github.com/ysfclc/Locco/pull/33), branch `product/locco-native-workspace-v1`, current head `aa42e5fa46a1f4217d777703a012db91a8fd7ecb`, remains open/draft and is based on PR #32. It changes the native shell/screens, theme/design system, preferences/settings surface, icons and UX audit documentation. Scope is a first implementation pass for Home / Library / Activity, not proof the entire UX blueprint is accepted or complete.
+- PR #33 exact-head checks all passed:
+  - Android debug APK run `47542279366`: PASS.
+  - Security/policy run `47542279329`: PASS.
+  - Change governance runs `47542279326` and `47542333920`: PASS.
+  - Android workflow steps include Rust native library build, APK assemble/upload, Android unit tests, emulator boot and instrumentation tests; every listed step passed.
+- PR #33 has no submitted independent review. The PR remains draft. CI/emulator success is not physical-device acceptance.
+
+### APK produced and compatibility truth
+
+- Workflow artifact: `locco-debug-apk`, artifact ID `15942615099`, from run `47542279366`.
+- Extracted APK SHA-256: `a491cfa4f12ec62bd3ee4f3210b9a0a0c3ad7b315f8692cd9d2a60527b8d34e8`.
+- Branch Gradle config sets application ID `com.locco.app` plus debug suffix `.debug`; the actual preview package is therefore `com.locco.app.debug`. Version metadata in the branch is code `4`, name `0.3.1-inspectable-evidence`.
+- This debug preview installs alongside the release app; it does not upgrade/replace `com.locco.app` and it has separate Android app storage. Never describe it as an in-place update or as carrying forward the user's existing database.
+- APK was extracted and SHA-256 verified in the session. No Redmi Note 12 Pro physical install/upgrade test was performed.
+- The user received the preview at `sandbox:/mnt/data/Locco-native-workspace-preview.apk`. Treat that path as session artifact evidence, not a repository release asset.
+
+### Current release gate
+
+- Default branch `main` remains `3a2f06d0e5a5bf1178a396af0886a827dbd626e3`; it does not contain PR #32/#33. Main branch protection is currently reported disabled.
+- PRs #26–#33 remain open/draft/unmerged; PR #32 and #33 have no independent review submissions.
+- `.github/workflows/release.yml` accepts a `v*` tag or manual dispatch, but requires the tag SHA to be an ancestor of `main`, uses the protected `android-release` environment and requires release signing secrets. Therefore this PR #33 debug artifact is not a distributable signed update.
+- Do not trigger a release from old main or bypass the accepted-main-history check to manufacture a misleading APK.
+
+### Next ordered work
+
+1. Review PR #33 implementation against the UX blueprint: verify real end-to-end Home/Library/Activity routes, use of `LoccoTheme` tokens, settings persistence, real counts/state, evidence navigation, empty/loading/error/permission states and preservation of observer controls. Treat CI pass as build/test evidence, not UX acceptance.
+2. Review PR #32 and the #27–#30 capture/persistence stack as a whole; reconcile the complete base/head chain and obtain independent review before merging. Do not merge any draft solely to unlock release.
+3. Reproduce the reported universal-Offer behavior only against the exact installed APK and sample. Current status remains UNVERIFIED; do not claim fixed from typed capture work alone.
+4. Perform physical Redmi Note 12 Pro / Android 14 checks: debug preview can be installed separately, but in-place upgrade/data migration must be tested with the accepted release-signed APK and existing app data.
+5. After review, governance and device acceptance, merge the approved stack in dependency order, increment/confirm release version, tag a commit reachable from main and run the protected signed-release workflow.
+
