@@ -53,7 +53,9 @@ The product contract is authoritative for the wider vision. This queue deliberat
 |---|---|---|---|---|
 | [#26](https://github.com/ysfclc/Locco/pull/26) | `product/locco-home-capture-ux` → `main` | `001d414dde3a965159fb86a937fa356a047bc8fc` | Design tokens + UX/capture blueprint; no screen redesign | Open, draft, unmerged |
 | [#27](https://github.com/ysfclc/Locco/pull/27) | `fix/locco-capture-semantics-v1` → `main` | `63e072e3d2ffa5a9c826d9111b2a7ec2d0f43370` | Typed capture semantics and review invariants; includes primary-evidence referential-integrity validation | Open, draft, unmerged |
-| [#28](https://github.com/ysfclc/Locco/pull/28) | `feature/locco-capture-persistence-v1` → `fix/locco-capture-semantics-v1` | `4606be837bc0e90c6f63e8db69ef6514baf8ba54` | Rust-owned schema v9 append-only typed classification persistence, contiguous revision enforcement and migration coverage | Open, draft, unmerged |
+| [#28](https://github.com/ysfclc/Locco/pull/28) | `feature/locco-capture-persistence-v1` → `fix/locco-capture-semantics-v1` | `4606be837bc0e90c6f63e8db69ef6514baf8ba54` | Rust-owned schema v9 typed classification persistence; contiguous revision enforcement and migration coverage | Open, draft, unmerged |
+| [#29](https://github.com/ysfclc/Locco/pull/29) | `feature/locco-capture-validation-ffi-v2` → `feature/locco-capture-persistence-v1` | `7bfbc87c0fd6d85ee806578e17affa9c5a164bad` | Rust typed payload validator exposed through JNI + Android instrumentation | Open, draft, unmerged |
+| [#30](https://github.com/ysfclc/Locco/pull/30) | `feature/locco-capture-persistence-api` → `feature/locco-capture-validation-ffi-v2` | `a5d19240dd0bba93bfac70b96c73fe2967ea5e58` | Kotlin typed payload model + atomic SQLCipher persistence/history/review-queue API | Open, draft, unmerged |
 
 PR #28 is stacked on PR #27. Do not retarget, rebase, merge or close either one without re-reading their exact current state and preserving that dependency. PR #26 is independent and based on main.
 
@@ -72,7 +74,7 @@ The PR had no submitted reviews and no requested reviewers at the time checked. 
 ### What these PRs do not yet prove
 
 - PR #27's typed domain contract is not yet wired through the Android capture path, SQLCipher repository API or user-facing review UI.
-- PR #28 adds persistence schema and migration tests; it does not yet provide the complete Kotlin read/write repository or connect classifications to live capture.
+- PR #28 adds persistence schema and migration tests. PR #29 adds Rust validation through JNI. PR #30 adds typed Kotlin payload models and an atomic SQLCipher persistence/read/history/review-queue API. These remain draft stacked PRs and are not yet merged or wired into the existing Compose capture UI.
 - PR #26 defines a token/blueprint foundation; it does not redesign the app screens or prove visual quality/accessibility on a device.
 - The reported “everything becomes an offer” behavior has not been reproduced against a known installed APK and has no confirmed root cause.
 - No physical Redmi Note 12 Pro 5G verification is recorded for this work.
@@ -106,26 +108,27 @@ Tasks:
 
 **Exit gate:** code-level review complete; exact-head CI green; independent review obtained; PR dependency/merge sequence documented. No merge before reviewer approval and repository governance checks.
 
-### P1 — Complete the Rust FFI and Kotlin persistence boundary
+### P1 — Review and reconcile the existing Rust FFI + Kotlin persistence stack
 
-**Tracking:** extend #25 or create a narrowly scoped child issue if needed  
-**Dependency:** P0 contract/schema accepted
+**Tracking:** #25, PRs #29 and #30  
+**Dependency:** P0 schema v9 accepted
+
+The implementation is already present in draft PRs; do not duplicate it. PR #29 adds a bounded Rust validator through JNI and Android instrumentation. PR #30 adds Kotlin typed payloads, strict JSON decoding, Rust revalidation on writes and reads, atomic source/evidence/classification/supporting-link transactions, append-only revision allocation, latest/history/review-queue queries and SQLCipher instrumentation.
 
 Tasks:
-- Inspect `core/ffi/src/lib.rs`, `core/kernel/src`, `NativeBridge.kt`, `LoccoDatabase.kt`, database key/SQLCipher helpers and existing repository patterns at exact current heads.
-- Define a versioned, bounded FFI surface for classification validation, append, revision/correction, retrieval and review-queue queries.
-- Rust remains authoritative for domain invariants and validation. Kotlin must not write arbitrary classification rows around the Rust contract.
-- Define explicit result/error codes, caller-buffer sizing, UTF-8/JSON validation, null/empty handling and panic containment. Do not expose unchecked pointers or silently truncate.
-- Add Kotlin repository methods and transaction handling that use the FFI contract.
-- Add round-trip, invalid-input, duplicate, revision, concurrent-write, database-reopen, encryption-at-rest and migration tests.
+- Re-fetch and inspect PR #29/#30 exact heads, diffs, review threads and CI. Neither had independent reviews at the last reconciliation.
+- Inspect the JNI field-order contract, null/error fail-closed behavior, payload type/range validation, Kotlin JSON codec, and exact same-object validation→serialization guarantee.
+- Inspect transaction rollback on missing supporting evidence, revision allocation under concurrent writers, latest/history/review query ordering, and read-time Rust revalidation.
+- Reconcile the stack after PR #28's new head `4606be837bc0e90c6f63e8db69ef6514baf8ba54`: PR #29's base branch now points to the new PR #28 head, but PR metadata still showed the old base SHA `7150b97e5ba4ceffb256d16207536749b004a1cc`. Verify merge-base/diff and rebase/re-run checks if needed. PR #30 depends on PR #29.
+- Keep Rust authoritative. Kotlin must not write around validation or persist a payload different from the one validated.
 - Keep existing v8 records untouched; no retroactive auto-classification.
 
-**Exit gate:** classification can be appended, queried and corrected through the supported Rust→FFI→Kotlin→SQLCipher path; tests prove persistence after process/database reopen; no bypass write path exists.
+**Exit gate:** PR #28→#29→#30 dependency chain is coherent at current heads; all exact-head checks pass; independent review obtained; atomicity, revalidation and revision invariants are verified. No merge before review and governance gates.
 
-### P2 — Trace and connect real Android capture sources
+### P2 — Wire the existing capture UI and real Android sources to typed persistence
 
-**Tracking:** #25  
-**Dependency:** P1 API available
+**Tracking:** #25, #24  
+**Dependency:** P0/P1 stack reviewed and accepted
 
 Tasks:
 - Trace every acquisition adapter and every downstream consumer: share intents, manual capture, notifications, Accessibility observations, UsageStats context, search/indexing, timeline/library cards, detail screens and any model/prompt pipeline.
@@ -288,3 +291,13 @@ Continue **P0: inspect PR #27 and PR #28 source-level correctness at their curre
 - PR #31 session handoff was created and its PR evidence corrected. Exact head at last update should be re-fetched; a previous governance run failed due missing required PR evidence sections, then exact parser requirements were inspected and PR body updated. Do not rely on stale event payloads.
 - /testbed is absent in this execution environment; local Rust/Android tests NOT RUN.
 - Next: verify all PR #28 exact-head CI runs, inspect FFI/Kotlin boundary and SQLCipher test semantics, then update #25 and this handoff. No merge, release or device acceptance.
+
+
+### 2026-12-05 — discovered and reconciled downstream PRs #29/#30
+
+- Re-fetched all repository pull requests rather than relying on the earlier snapshot. Two additional stacked implementation PRs already exist and were missed by the prior handoff: PR #29 (Rust JNI validator) and PR #30 (typed Kotlin payload + atomic SQLCipher persistence API).
+- PR #29 exact head 7bfbc87c0fd6d85ee806578e17affa9c5a164bad: Rust core, Android debug APK, Android instrumentation, security/policy and governance runs all PASS; no independent review. This is the validator boundary only, not persistence.
+- PR #30 exact head a5d19240dd0bba93bfac70b96c73fe2967ea5e58: Android debug APK, Android unit/instrumentation, security/policy and governance runs all PASS; no independent review. It adds typed payload codecs, atomic SQLCipher persistence, revision history, reads/review queue and read-time Rust validation. Existing Compose capture UI remains unchanged; existing callers still use legacy note-only path unless they supply a typed classification. No automatic classifier is present.
+- PR #29 base branch currently resolves to PR #28 branch head 4606be837bc0e90c6f63e8db69ef6514baf8ba54, while its PR metadata last reported old base SHA 7150b97e5ba4ceffb256d16207536749b004a1cc. Verify the actual merge-base/diff and rerun checks after parent changes before treating the stack as coherent. PR #30 depends on PR #29.
+- PR #28 latest head 4606be837bc0e90c6f63e8db69ef6514baf8ba54 includes the new contiguous-revision trigger and test. Rust core and governance passed; Android debug APK and security/policy were still in progress at last poll. Do not claim all green until rechecked.
+- P1 in this queue is now review/reconciliation of existing PR #29/#30, not reimplementation of their FFI or persistence API. P2 is the missing Compose capture UI and actual source integration.
