@@ -24,7 +24,7 @@ class CaptureClassificationFactoryTest {
     }
 
     @Test
-    fun explicitLinkRequiresAValidatedSourceUrl() {
+    fun explicitLinkRequiresAPreparedSourceUrl() {
         assertThrows(IllegalArgumentException::class.java) {
             CaptureClassificationFactory.create(
                 intent = CaptureIntent.LINK,
