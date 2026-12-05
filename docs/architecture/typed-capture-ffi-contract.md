@@ -24,8 +24,6 @@ Arguments, in order:
 
 The native method returns an empty string only on success. A non-empty string is a human-readable validation error. A null JNI response is treated as validator failure and must fail closed.
 
-The JNI boundary rejects any individual string over 65,536 UTF-8 bytes, payload arrays over 40 fields, and aggregate payload-field data over 131,072 UTF-8 bytes before allocating the full field vector. Unclassified is represented only by a null target discriminator; the literal string `unclassified` is rejected.
-
 ## Payload field order
 
 Null means absent for optional fields. Empty strings are not a substitute for null and are validated as actual input.
@@ -54,4 +52,4 @@ For offers, `amount_minor` and `currency` must either both be present or both be
 
 ## Known limitation
 
-The JNI validator is a validation boundary only. The Kotlin classification record model, SQLCipher write/read adapter, atomic evidence linking and review UI are separate dependent work. Do not write to schema v9 directly from Compose until that adapter is available.
+The JNI validator is a validation boundary only. PR #30 adds the Kotlin typed classification model and SQLCipher write/read adapter; it validates before writes, persists the classification and supporting evidence atomically, appends corrections as revisions, and revalidates records when reading. The capture composer and review UI are still separate dependent work. Compose must call the adapter and must never write to schema v9 directly.
