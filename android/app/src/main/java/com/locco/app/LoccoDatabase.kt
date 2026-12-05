@@ -5,6 +5,7 @@ import android.database.Cursor
 import net.zetetic.database.sqlcipher.SQLiteDatabase
 import net.zetetic.database.sqlcipher.SQLiteOpenHelper
 import org.json.JSONArray
+import java.util.Locale
 import java.util.UUID
 
 /**
@@ -285,12 +286,13 @@ internal class LoccoDatabase private constructor(
             arguments += it
         }
         val where = if (predicates.isEmpty()) "" else "WHERE " + predicates.joinToString(" AND ")
+        val order = if (includeHistory && evidenceId != null) "c.revision DESC,c.id ASC" else "c.created_at DESC,c.id ASC"
         arguments += limit.coerceIn(1, 500).toString()
         val result = mutableListOf<StoredCaptureClassification>()
         readableDatabase.rawQuery(
             "SELECT c.id,c.evidence_id,c.revision,c.schema_version,c.target_kind,c.payload_json," +
                 "c.method,c.confidence_basis_points,c.review_state,c.reason,c.created_at " +
-                "FROM capture_classifications c $where ORDER BY c.created_at DESC,c.id ASC LIMIT ?",
+                "FROM capture_classifications c $where ORDER BY $order LIMIT ?",
             arguments.toTypedArray()
         ).use { cursor ->
             while (cursor.moveToNext()) {
@@ -663,21 +665,61 @@ internal class LoccoDatabase private constructor(
         }
         return result
     }
+    /** Read one immutable evidence record with its provenance by stable ID. */
+    fun readEvidenceById(evidenceId: String): TimelineEntry? {
+        require(evidenceId.isNotBlank()) { "Evidence ID is required" }
+        val sql = "SELECT e.id,e.source_id,e.excerpt,e.content_hash,e.captured_at," +
+            "s.kind,s.uri,s.title,s.captured_at FROM evidence e " +
+            "INNER JOIN sources s ON s.id=e.source_id WHERE e.id=? LIMIT 1"
+        return readableDatabase.rawQuery(sql, arrayOf(evidenceId)).use { rows ->
+            if (!rows.moveToFirst()) null else TimelineEntry(
+                evidence = EvidenceEntry(
+                    id = rows.getString(0), sourceId = rows.getString(1),
+                    excerpt = if (rows.isNull(2)) null else rows.getString(2),
+                    contentHash = if (rows.isNull(3)) null else rows.getString(3),
+                    capturedAt = rows.getLong(4)
+                ),
+                source = SourceEntry(
+                    id = rows.getString(1), kind = rows.getString(5),
+                    locator = if (rows.isNull(6)) null else rows.getString(6),
+                    title = if (rows.isNull(7)) null else rows.getString(7),
+                    capturedAt = rows.getLong(8)
+                )
+            )
+        }
+    }
+
     /** Read the global evidence stream in stable descending-time/ascending-ID order. */
-    fun readTimelinePage(limit: Int = 100, cursor: TimelineCursor? = null): TimelinePage {
+    fun readTimelinePage(limit: Int = 100, cursor: TimelineCursor? = null, query: String? = null): TimelinePage {
+        require(query == null || query.length <= 256) { "Search query is limited to 256 characters" }
+        val normalizedQuery = query?.trim()?.takeIf(String::isNotEmpty)?.lowercase(Locale.ROOT)
         val pageLimit = limit.coerceIn(1, 500)
         val result = mutableListOf<TimelineEntry>()
         val sql = buildString {
             append("SELECT e.id,e.source_id,e.excerpt,e.content_hash,e.captured_at,")
             append("s.kind,s.uri,s.title,s.captured_at ")
             append("FROM evidence e INNER JOIN sources s ON s.id=e.source_id ")
-            if (cursor != null) append("WHERE (e.captured_at < ? OR (e.captured_at = ? AND e.id > ?)) ")
+            if (normalizedQuery != null) {
+                append("WHERE (instr(LOWER(COALESCE(e.excerpt,'')),?) > 0 ")
+                append("OR instr(LOWER(COALESCE(s.title,'')),?) > 0 ")
+                append("OR instr(LOWER(COALESCE(s.uri,'')),?) > 0 ")
+                append("OR instr(LOWER(s.kind),?) > 0) ")
+            }
+            if (cursor != null) {
+                append(if (normalizedQuery == null) "WHERE " else "AND ")
+                append("(e.captured_at < ? OR (e.captured_at = ? AND e.id > ?)) ")
+            }
             append("ORDER BY e.captured_at DESC,e.id ASC LIMIT ?")
         }
-        val args = if (cursor == null) arrayOf((pageLimit + 1).toString()) else arrayOf(
-            cursor.capturedAt.toString(), cursor.capturedAt.toString(), cursor.evidenceId,
-            (pageLimit + 1).toString()
-        )
+        val args = buildList {
+            normalizedQuery?.let { value -> repeat(4) { add(value) } }
+            cursor?.let {
+                add(it.capturedAt.toString())
+                add(it.capturedAt.toString())
+                add(it.evidenceId)
+            }
+            add((pageLimit + 1).toString())
+        }.toTypedArray()
         readableDatabase.rawQuery(sql, args).use { rows ->
             while (rows.moveToNext()) {
                 result += TimelineEntry(

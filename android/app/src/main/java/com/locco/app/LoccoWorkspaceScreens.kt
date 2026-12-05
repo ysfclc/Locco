@@ -23,7 +23,8 @@ internal fun HomeScreen(
     error: String?,
     onCapture: () -> Unit,
     onOpenReview: () -> Unit,
-    onOpenLibrary: () -> Unit
+    onOpenLibrary: () -> Unit,
+    onOpenEvidence: (String) -> Unit
 ) {
     Column(
         Modifier.fillMaxSize().padding(horizontal = LoccoSpace.x4, vertical = LoccoSpace.x3),
@@ -67,13 +68,14 @@ internal fun HomeScreen(
                     Text("Review", style = MaterialTheme.typography.titleMedium)
                     Text(
                         if (reviewCount == 0) "Nothing is waiting for a decision."
+                        else if (reviewCount > 100) "100+ items need your judgement."
                         else "$reviewCount item${if (reviewCount == 1) "" else "s"} need your judgement.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Text(
-                    if (reviewCount == 0) "Open" else reviewCount.toString(),
+                    if (reviewCount == 0) "Open" else if (reviewCount > 100) "100+" else reviewCount.toString(),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -123,7 +125,7 @@ internal fun HomeScreen(
                         HomeEvidenceCard(
                             entry = entry,
                             classification = classificationsByEvidenceId[entry.evidence.id],
-                            onClick = onOpenLibrary
+                            onClick = { onOpenEvidence(entry.evidence.id) }
                         )
                     }
                 }
@@ -186,8 +188,11 @@ internal fun LibraryScreen(
     error: String?,
     sessionError: String?,
     hasMore: Boolean,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
     onRefresh: () -> Unit,
     onLoadOlder: () -> Unit,
+    onOpenEvidence: (String) -> Unit,
     onOpenSession: (Session) -> Unit,
     onNewSession: () -> Unit
 ) {
@@ -211,8 +216,11 @@ internal fun LibraryScreen(
                 isLoading = isLoading,
                 error = error,
                 hasMore = hasMore,
+                searchQuery = searchQuery,
+                onSearchQueryChange = onSearchQueryChange,
                 onRefresh = onRefresh,
-                onLoadOlder = onLoadOlder
+                onLoadOlder = onLoadOlder,
+                onOpenEvidence = onOpenEvidence
             )
             LibrarySection.SESSIONS -> SessionLibraryScreen(
                 sessions = sessions,
@@ -302,3 +310,82 @@ internal fun SettingsScreen(
 
 @Composable
 private fun painterResourceCompat(id: Int) = androidx.compose.ui.res.painterResource(id)
+
+
+@Composable
+internal fun EvidenceDetailScreen(
+    entry: TimelineEntry?,
+    classifications: List<StoredCaptureClassification>,
+    isLoading: Boolean,
+    error: String?
+) {
+    Column(
+        Modifier.fillMaxSize()
+            .verticalScroll(androidx.compose.foundation.rememberScrollState())
+            .padding(horizontal = LoccoSpace.x4, vertical = LoccoSpace.x3),
+        verticalArrangement = Arrangement.spacedBy(LoccoSpace.x3)
+    ) {
+        if (error != null) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        when {
+            isLoading && entry == null -> Box(Modifier.fillMaxWidth().padding(LoccoSpace.x8), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+            entry == null -> Text(
+                "This evidence record is no longer available in the encrypted library.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            else -> {
+                Text("Original evidence", style = MaterialTheme.typography.titleLarge)
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Column(Modifier.fillMaxWidth().padding(LoccoSpace.x4), verticalArrangement = Arrangement.spacedBy(LoccoSpace.x3)) {
+                        Text(
+                            entry.evidence.excerpt ?: "Not available in the stored excerpt. A content hash may still be present.",
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                        EvidenceDetailField("Content hash", entry.evidence.contentHash ?: "Not available")
+                    }
+                }
+                Text("Origin", style = MaterialTheme.typography.titleLarge)
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Column(Modifier.fillMaxWidth().padding(LoccoSpace.x4), verticalArrangement = Arrangement.spacedBy(LoccoSpace.x3)) {
+                        EvidenceDetailField("Source title", entry.source.title ?: "Not available")
+                        EvidenceDetailField("Source kind", entry.source.kind)
+                        EvidenceDetailField("Locator", entry.source.locator ?: "Not available")
+                        EvidenceDetailField("Evidence captured", DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(entry.evidence.capturedAt)))
+                        EvidenceDetailField("Source recorded", DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(entry.source.capturedAt)))
+                        EvidenceDetailField("Evidence ID", entry.evidence.id)
+                        EvidenceDetailField("Source ID", entry.source.id)
+                    }
+                }
+                Text("Classification history", style = MaterialTheme.typography.titleLarge)
+                if (classifications.isEmpty()) {
+                    Text("No classification revision is stored for this evidence.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    classifications.forEach { revision ->
+                        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                            Column(Modifier.fillMaxWidth().padding(LoccoSpace.x4), verticalArrangement = Arrangement.spacedBy(LoccoSpace.x2)) {
+                                Text(
+                                    "${revision.targetKind?.replace('_', ' ') ?: "Unclassified"} · ${revision.reviewState.wireValue.replace('_', ' ')}",
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                EvidenceDetailField("Revision", revision.revision.toString())
+                                EvidenceDetailField("Method", revision.method?.wireValue ?: "Not recorded")
+                                EvidenceDetailField("Recorded", DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(revision.createdAt)))
+                                EvidenceDetailField("Reason", revision.reason ?: "Not recorded")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EvidenceDetailField(label: String, value: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(LoccoSpace.x1)) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+    }
+}

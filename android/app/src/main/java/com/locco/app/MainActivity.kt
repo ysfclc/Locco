@@ -24,6 +24,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.nio.charset.StandardCharsets
@@ -37,7 +38,7 @@ internal data class Session(val id: String, val title: String, val time: Long, v
 
 internal data class SharedCapture(val token: String, val text: String, val title: String?, val error: String? = null)
 private enum class LoccoTab { Home, Library, Activity }
-private enum class LoccoSecondaryRoute { Capture, Review, Settings }
+private enum class LoccoSecondaryRoute { Capture, Review, Settings, EvidenceDetail }
 
 class MainActivity : ComponentActivity() {
     private var incomingCapture by mutableStateOf<SharedCapture?>(null)
@@ -103,6 +104,12 @@ private fun LoccoCore(
     var selectedTab by remember { mutableStateOf(LoccoTab.Home) }
     var secondaryRoute by remember { mutableStateOf<LoccoSecondaryRoute?>(null) }
     var librarySection by remember { mutableStateOf(LibrarySection.EVIDENCE) }
+    var librarySearchQuery by remember { mutableStateOf("") }
+    var selectedEvidenceId by remember { mutableStateOf<String?>(null) }
+    var evidenceDetail by remember { mutableStateOf<TimelineEntry?>(null) }
+    var evidenceHistory by remember { mutableStateOf<List<StoredCaptureClassification>>(emptyList()) }
+    var isEvidenceDetailLoading by remember { mutableStateOf(false) }
+    var evidenceDetailError by remember { mutableStateOf<String?>(null) }
     var captureText by remember { mutableStateOf("") }
     var captureTitle by remember { mutableStateOf("") }
     var captureLocator by remember { mutableStateOf("") }
@@ -127,6 +134,14 @@ private fun LoccoCore(
     var isReviewLoading by remember { mutableStateOf(false) }
     var reviewRefreshGeneration by remember { mutableStateOf(0) }
     var reviewError by remember { mutableStateOf<String?>(null) }
+
+    fun openEvidence(evidenceId: String) {
+        selectedEvidenceId = evidenceId
+        evidenceDetail = null
+        evidenceHistory = emptyList()
+        evidenceDetailError = null
+        secondaryRoute = LoccoSecondaryRoute.EvidenceDetail
+    }
 
     DisposableEffect(database) {
         onDispose { runCatching { database?.close() } }
@@ -170,7 +185,7 @@ private fun LoccoCore(
             isSaving = false
         }
     }
-    fun reloadTimeline() {
+    fun reloadTimeline(query: String? = null) {
         val db = database ?: return
         val generation = timelineLoadGeneration + 1
         timelineLoadGeneration = generation
@@ -178,7 +193,7 @@ private fun LoccoCore(
             isTimelineLoading = true
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val page = db.readTimelinePage(limit = 40)
+                    val page = db.readTimelinePage(limit = 40, query = query)
                     val classifications = db.readCaptureClassificationsForEvidence(page.entries.map { it.evidence.id })
                     page to classifications
                 }
@@ -207,7 +222,7 @@ private fun LoccoCore(
         scope.launch {
             isReviewLoading = true
             val result = withContext(Dispatchers.IO) {
-                runCatching { db.readCaptureReviewItems(limit = 100) }
+                runCatching { db.readCaptureReviewItems(limit = 101) }
             }
             if (generation == reviewRefreshGeneration) {
                 result.onSuccess {
@@ -231,7 +246,8 @@ private fun LoccoCore(
             isTimelineLoading = true
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val page = db.readTimelinePage(40, cursor)
+                    val query = librarySearchQuery.takeIf { selectedTab == LoccoTab.Library && librarySection == LibrarySection.EVIDENCE }
+                    val page = db.readTimelinePage(40, cursor, query)
                     val classifications = db.readCaptureClassificationsForEvidence(page.entries.map { it.evidence.id })
                     page to classifications
                 }
@@ -423,6 +439,41 @@ private fun LoccoCore(
         }
     }
 
+    LaunchedEffect(selectedTab, librarySection, librarySearchQuery, secondaryRoute, database) {
+        if (selectedTab == LoccoTab.Library && librarySection == LibrarySection.EVIDENCE && secondaryRoute == null) {
+            delay(220)
+            reloadTimeline(librarySearchQuery)
+        }
+    }
+
+    LaunchedEffect(selectedEvidenceId, secondaryRoute, database) {
+        if (secondaryRoute != LoccoSecondaryRoute.EvidenceDetail) return@LaunchedEffect
+        val evidenceId = selectedEvidenceId ?: return@LaunchedEffect
+        val db = database
+        if (db == null) {
+            evidenceDetailError = storageError ?: "Encrypted storage is unavailable."
+            isEvidenceDetailLoading = false
+            return@LaunchedEffect
+        }
+        isEvidenceDetailLoading = true
+        evidenceDetailError = null
+        val result = withContext(Dispatchers.IO) {
+            runCatching {
+                db.readEvidenceById(evidenceId) to db.readCaptureClassificationHistory(evidenceId, limit = 100)
+            }
+        }
+        result.onSuccess { (entry, history) ->
+            evidenceDetail = entry
+            evidenceHistory = history
+            evidenceDetailError = null
+        }.onFailure { failure ->
+            evidenceDetail = null
+            evidenceHistory = emptyList()
+            evidenceDetailError = failure.message ?: "Locco could not read this evidence record."
+        }
+        isEvidenceDetailLoading = false
+    }
+
     BackHandler(enabled = secondaryRoute != null) {
         secondaryRoute = null
     }
@@ -437,6 +488,7 @@ private fun LoccoCore(
                             LoccoSecondaryRoute.Capture -> "Capture"
                             LoccoSecondaryRoute.Review -> "Review"
                             LoccoSecondaryRoute.Settings -> "Settings"
+                            LoccoSecondaryRoute.EvidenceDetail -> "Evidence"
                             null -> when (selectedTab) {
                                 LoccoTab.Home -> "Locco"
                                 LoccoTab.Library -> "Library"
@@ -481,7 +533,10 @@ private fun LoccoCore(
                     ).forEach { (tab, label, icon) ->
                         NavigationBarItem(
                             selected = selectedTab == tab,
-                            onClick = { selectedTab = tab },
+                            onClick = {
+                                selectedTab = tab
+                                if (tab != LoccoTab.Library) reloadTimeline()
+                            },
                             icon = { Icon(painterResource(icon), contentDescription = null) },
                             label = { Text(label) }
                         )
@@ -541,6 +596,12 @@ private fun LoccoCore(
                     onSaveAsNote = { resolveReviewItem(it, CaptureIntent.NOTE) },
                     onSaveAsLink = { resolveReviewItem(it, CaptureIntent.LINK) }
                 )
+                LoccoSecondaryRoute.EvidenceDetail -> EvidenceDetailScreen(
+                    entry = evidenceDetail,
+                    classifications = evidenceHistory,
+                    isLoading = isEvidenceDetailLoading,
+                    error = evidenceDetailError
+                )
                 LoccoSecondaryRoute.Settings -> SettingsScreen(
                     themeMode = themeMode,
                     onThemeModeChange = onThemeModeChange,
@@ -568,7 +629,8 @@ private fun LoccoCore(
                         onOpenLibrary = {
                             selectedTab = LoccoTab.Library
                             librarySection = LibrarySection.EVIDENCE
-                        }
+                        },
+                        onOpenEvidence = ::openEvidence
                     )
                     LoccoTab.Library -> LibraryScreen(
                         section = librarySection,
@@ -580,8 +642,22 @@ private fun LoccoCore(
                         error = timelineError ?: storageError,
                         sessionError = sessionError,
                         hasMore = nextCursor != null,
-                        onRefresh = ::reloadTimeline,
+                        searchQuery = librarySearchQuery,
+                        onSearchQueryChange = { value ->
+                            val next = value.take(256)
+                            if (next != librarySearchQuery) {
+                                librarySearchQuery = next
+                                timelineLoadGeneration += 1
+                                timeline = emptyList()
+                                classificationsByEvidenceId = emptyMap()
+                                nextCursor = null
+                                isTimelineLoading = database != null
+                                timelineError = null
+                            }
+                        },
+                        onRefresh = { reloadTimeline(librarySearchQuery) },
                         onLoadOlder = ::loadOlder,
+                        onOpenEvidence = ::openEvidence,
                         onOpenSession = { session ->
                             activeSessionId = session.id
                             secondaryRoute = LoccoSecondaryRoute.Capture
@@ -829,23 +905,49 @@ internal fun TimelineScreen(
     isLoading: Boolean,
     error: String?,
     hasMore: Boolean,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
     onRefresh: () -> Unit,
-    onLoadOlder: () -> Unit
+    onLoadOlder: () -> Unit,
+    onOpenEvidence: (String) -> Unit
 ) {
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Your evidence", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineSmall)
-                Text("${entries.size} items loaded", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                Text(
+                    if (searchQuery.isBlank()) "${entries.size} items loaded" else "${entries.size} matches loaded",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall
+                )
             }
             TextButton(onClick = onRefresh, enabled = !isLoading) { Text("Refresh") }
         }
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = onSearchQueryChange,
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text("Search all evidence") }
+        )
         if (error != null) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-        if (entries.isEmpty() && !isLoading) {
+        if (entries.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Nothing captured yet.", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
-                    Text("Save text from Capture or share it here from another app.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                if (isLoading) {
+                    CircularProgressIndicator()
+                } else {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            if (searchQuery.isBlank()) "Nothing captured yet." else "No evidence matches this search.",
+                            color = MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            if (searchQuery.isBlank()) "Save text from Capture or share it here from another app." else "Try another phrase or clear the search.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                 }
             }
         } else {
@@ -855,7 +957,10 @@ internal fun TimelineScreen(
                 contentPadding = PaddingValues(vertical = 12.dp)
             ) {
                 items(entries, key = { it.evidence.id }) { entry ->
-                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Card(
+                        Modifier.fillMaxWidth().clickable { onOpenEvidence(entry.evidence.id) },
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
                                 entry.source.title ?: entry.source.kind.replace('_', ' '),
@@ -885,6 +990,7 @@ internal fun TimelineScreen(
                             entry.source.locator?.let {
                                 Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
                             }
+                            Text("Inspect evidence", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
