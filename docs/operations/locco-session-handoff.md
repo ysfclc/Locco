@@ -462,3 +462,49 @@ A direct read of PR #33 source found that the first workspace pass is materially
 
 Created [LOC-0034](https://github.com/ysfclc/Locco/issues/34) for the next focused vertical slice: exact evidence detail from Home/Library, full-corpus SQLCipher search with stable pagination, classification history, and correct bounded review-count semantics. No schema or classifier change is required. Keep PR #33 draft until this audit is addressed and independent review is obtained.
 
+
+
+## Update — LOC-0034 implementation and fresh preview (2026-12-05)
+
+### PR #35 and exact dependency
+
+- Created PR #35 (https://github.com/ysfclc/Locco/pull/35), draft/open/unmerged, branch feature/locco-evidence-inspector-search-v1, based directly on PR #33's exact head aa42e5fa46a1f4217d777703a012db91a8fd7ecb.
+- Final PR #35 head: 8e954f2ddaeaf2cbad09afcdacf0191ecf1c8a9e.
+- The PR remains dependent on PR #33 and is not merged into main. Do not treat PR #35's green checks as proof the dependency stack is merged/releasable.
+
+### Implemented LOC-0034 vertical slice
+
+- Home recent-evidence cards now open the selected evidence ID; they no longer route to the Library root.
+- Library evidence cards now open a native read-only evidence inspector.
+- The inspector reloads evidence and provenance from SQLCipher by stable evidence ID; it displays original excerpt/hash, source title/kind/locator, evidence/source timestamps, evidence/source IDs, and stored classification revision history. Missing fields are presented explicitly as unavailable/not recorded; no values are synthesized.
+- Classification history is ordered by revision, newest first. The inspector does not add classifier writes or alter the append-only ledger.
+- Library search now queries the full SQLCipher evidence/source corpus across excerpt, source title, locator/URI, and source kind. It uses parameterized SQL with stable keyset pagination; OFFSET is not used.
+- Search includes an explicit query limit and loading, empty, no-match and error states.
+- The Home review preview asks for 101 records and reports 100+ when that threshold is exceeded. readCaptureReviewItems supports a limit up to 500, so the sentinel is not silently clamped to 100.
+- No SQLCipher schema migration, capture semantic change, automatic Offer inference, permission, consent, or Activity-observer change was introduced.
+
+### Exact final verification
+
+All runs below are tied to final commit 8e954f2ddaeaf2cbad09afcdacf0191ecf1c8a9e:
+
+- Android workflow run 47554218804: PASS. Rust native libraries, Gradle configuration, debug APK assembly/upload, Android unit tests, emulator boot and instrumentation tests all completed successfully.
+- Security/policy workflow run 47554218815: PASS. Dependency policy, Rust dependency audit, hostile ZIP validator tests, passive observation contract, actionlint workflow validation, foundation structure validation and accidental-secret scan all completed successfully.
+- Change-governance workflow runs 47554218845 and 47554235021: PASS.
+- Fresh artifact: locco-debug-apk, artifact ID 15946869182, produced by Android run 47554218804.
+- APK SHA-256: 241b4ac2d2fe447b5f1688d10c10b098bfb1ab824ad772f95b8ab7319e04d8a9.
+- Direct binary manifest inspection: package com.locco.app.debug.preview032, versionCode 5, versionName 0.3.2-evidence-inspector-search.
+- The artifact was downloaded, extracted, manifest-checked and hashed in the working container. It is not the previous PR #33 preview or the superseded debug-suffix first 0.3.2 candidate.
+
+### Preview install/data safety
+
+- The final debug preview uses isolated package suffix .debug.preview032, yielding package com.locco.app.debug.preview032.
+- This lets the user install this preview next to the previous com.locco.app.debug preview without uninstalling the old one or risking its app-local data. The previews have separate app storage; this new preview does not inherit the previous app's database.
+- Release application ID remains com.locco.app. This is a debug preview, not a release-signed APK and not an in-place update.
+
+### Acceptance boundary and next work
+
+- CI emulator instrumentation passed. Manual screenshot/accessibility audit is NOT RUN.
+- Physical Redmi Note 12 Pro 5G / Android 14 install and UX acceptance is NOT RUN.
+- The universal-Offer behavior remains UNVERIFIED until reproduced against a specific installed build and sample. This PR does not claim that classification issue is fixed.
+- PR #35 and its dependency stack remain draft/unmerged; no independent review is recorded.
+- Next: install the isolated 0.3.2 debug preview beside the prior install, manually exercise Home → evidence inspector, Library search/pagination/detail/back navigation, and Activity observer controls. Record any device error stack and screenshots. Keep both old and new local data untouched. After independent review and complete dependency-stack acceptance, plan safe merge/release in dependency order; do not bypass the accepted-main-history or protected release-signing gate.
