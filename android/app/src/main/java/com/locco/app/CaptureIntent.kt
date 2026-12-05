@@ -4,7 +4,7 @@ package com.locco.app
 internal enum class CaptureIntent {
     NOTE,
     LINK,
-    REVIEW_LATER
+    UNCLASSIFIED
 }
 
 /** Creates only explicit-user classifications or an honest unclassified review record. */
@@ -41,13 +41,13 @@ internal object CaptureClassificationFactory {
                     reason = null
                 )
             }
-            CaptureIntent.REVIEW_LATER -> CaptureClassificationDraft(
+            CaptureIntent.UNCLASSIFIED -> CaptureClassificationDraft(
                 evidenceId = evidenceId,
                 payload = null,
                 method = null,
                 confidenceBasisPoints = null,
                 reviewState = CaptureReviewState.NEEDS_REVIEW,
-                reason = "The user chose to leave this shared content unclassified for later review."
+                reason = "No semantic type has been assigned; the original evidence is awaiting review."
             )
         }
     }
