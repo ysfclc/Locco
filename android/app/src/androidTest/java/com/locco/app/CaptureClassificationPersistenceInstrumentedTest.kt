@@ -95,7 +95,12 @@ class CaptureClassificationPersistenceInstrumentedTest {
         try {
             assertEquals(1, db.storeTypedCaptureWithEvidence(source, evidence, unclassified).revision)
             assertEquals(1, db.readCaptureReviewQueue().size)
+            val reviewItem = db.readCaptureReviewItems().single()
+            assertEquals(unclassified.reason, reviewItem.classification.reason)
+            assertEquals(evidence, reviewItem.evidence)
+            assertEquals(source, reviewItem.source)
             assertEquals(2, db.storeCaptureClassification(confirmedNote, 202L).revision)
+            assertTrue(db.readCaptureReviewItems().isEmpty())
 
             val latest = db.readCaptureClassifications().single()
             assertEquals(2, latest.revision)
