@@ -16,6 +16,10 @@ use locco_kernel::capture::{
 };
 use locco_kernel::records::RecordId;
 
+const MAX_JNI_STRING_BYTES: usize = 65_536;
+const MAX_JNI_PAYLOAD_FIELDS: usize = 40;
+const MAX_JNI_PAYLOAD_BYTES: usize = 131_072;
+
 #[no_mangle]
 pub extern "C" fn locco_abi_version() -> u32 {
     locco_kernel::ABI_VERSION
@@ -143,7 +147,7 @@ fn validate_capture_classification_fields(
 ) -> Result<(), String> {
     let evidence_id = RecordId::parse(evidence_id.to_owned()).map_err(|error| error.to_string())?;
     let target = match target_kind {
-        None | Some("unclassified") => {
+        None => {
             if !payload_fields.is_empty() {
                 return Err("unclassified capture cannot contain typed payload fields".to_owned());
             }
@@ -286,10 +290,34 @@ fn validate_capture_classification_fields(
     .map_err(|error| error.to_string())
 }
 
+fn validate_jni_string_size(value: &str) -> Result<(), String> {
+    if value.len() > MAX_JNI_STRING_BYTES {
+        return Err("JNI string exceeds the 64 KiB boundary limit".to_owned());
+    }
+    Ok(())
+}
+
+fn validate_payload_field_count(count: usize) -> Result<(), String> {
+    if count > MAX_JNI_PAYLOAD_FIELDS {
+        return Err("payload field array exceeds the 40-field boundary limit".to_owned());
+    }
+    Ok(())
+}
+
+fn add_payload_bytes(total: usize, field_bytes: usize) -> Result<usize, String> {
+    total
+        .checked_add(field_bytes)
+        .filter(|value| *value <= MAX_JNI_PAYLOAD_BYTES)
+        .ok_or_else(|| "payload field data exceeds the 128 KiB boundary limit".to_owned())
+}
+
 fn read_jni_string(env: &mut JNIEnv<'_>, value: &JString<'_>) -> Result<String, String> {
-    env.get_string(value)
+    let value: String = env
+        .get_string(value)
         .map(|value| value.into())
-        .map_err(|error| format!("could not read Java string: {error}"))
+        .map_err(|error| format!("could not read Java string: {error}"))?;
+    validate_jni_string_size(&value)?;
+    Ok(value)
 }
 
 fn read_optional_jni_string(
@@ -313,6 +341,8 @@ fn read_payload_fields(
     let length = env
         .get_array_length(values)
         .map_err(|error| format!("could not read payload field count: {error}"))?;
+    validate_payload_field_count(length as usize)?;
+    let mut total_bytes = 0_usize;
     let mut fields = Vec::with_capacity(length as usize);
     for index in 0..length {
         let value = env
@@ -322,7 +352,9 @@ fn read_payload_fields(
             fields.push(None);
         } else {
             let value = JString::from(value);
-            fields.push(Some(read_jni_string(env, &value)?));
+            let value = read_jni_string(env, &value)?;
+            total_bytes = add_payload_bytes(total_bytes, value.len())?;
+            fields.push(Some(value));
         }
     }
     Ok(fields)
@@ -423,6 +455,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn jni_input_bounds_are_checked_before_large_allocations() {
+        assert!(validate_jni_string_size(&"x".repeat(MAX_JNI_STRING_BYTES)).is_ok());
+        assert!(validate_jni_string_size(&"x".repeat(MAX_JNI_STRING_BYTES + 1)).is_err());
+        assert!(validate_payload_field_count(MAX_JNI_PAYLOAD_FIELDS).is_ok());
+        assert!(validate_payload_field_count(MAX_JNI_PAYLOAD_FIELDS + 1).is_err());
+        assert_eq!(add_payload_bytes(10, 20).unwrap(), 30);
+        assert!(add_payload_bytes(MAX_JNI_PAYLOAD_BYTES, 1).is_err());
+        assert!(add_payload_bytes(usize::MAX, 1).is_err());
+    }
+
+    #[test]
     fn ffi_accepts_explicit_note_and_unclassified_review_without_coercion() {
         assert!(validate_capture_classification_fields(
             "evidence-note",
@@ -468,6 +511,18 @@ mod tests {
             -1,
             "confirmed",
             None,
+        )
+        .is_err());
+
+        // The FFI contract represents unclassified as a null discriminator only.
+        assert!(validate_capture_classification_fields(
+            "evidence-unclassified-alias",
+            Some("unclassified"),
+            &[],
+            None,
+            -1,
+            "needs_review",
+            Some("No reliable semantic type was provided.".to_owned()),
         )
         .is_err());
     }
