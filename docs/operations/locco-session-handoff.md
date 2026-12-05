@@ -394,3 +394,14 @@ PR #32 CI at last check:
 7. Only then proceed to physical Redmi in-place upgrade and release gates.
 
 No PR #28–#32 merge, signed APK delivery or physical-device acceptance is claimed.
+
+
+#### Final reconciliation — 2026-12-05
+
+- PR #26 head `001d414dde3a965159fb86a937fa356a047bc8fc`: governance, security/policy and Android debug APK checks PASS.
+- PR #27 head `63e072e3d2ffa5a9c826d9111b2a7ec2d0f43370`: Rust core, Android debug APK, security/policy and governance checks PASS.
+- PRs #26, #27, #28, #29, #30, #31 and #32 are all still draft and unmerged. No submitted independent review is recorded on any of them.
+- PR #28/#29/#30/#32 exact-head checks are green; PR #31's latest governance check passes and its security/policy run `47541081443` was still in progress at the last status check.
+- `main` remains `3a2f06d0e5a5bf1178a396af0886a827dbd626e3`; no app source or schema has been merged to main.
+- The reported installed-APK offer issue remains unverified. No release-signed APK, in-place device upgrade or physical-device acceptance is claimed.
+- The next gate is independent review and safe stack merge planning; after that, proceed with the full native workspace redesign under #24. Do not mark the product complete based only on the current capture vertical slice.
