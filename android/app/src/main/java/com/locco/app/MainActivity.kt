@@ -616,7 +616,15 @@ private fun ReviewScreen(
         if (error != null) {
             Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
-        if (items.isEmpty() && !isLoading) {
+        if (items.isEmpty() && isLoading) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        } else if (items.isEmpty() && error != null) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text("The review queue is unavailable. Refresh to try again.", color = Color.Gray)
+            }
+        } else if (items.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("You're all caught up.", color = Color.White, style = MaterialTheme.typography.titleMedium)
@@ -641,6 +649,11 @@ private fun ReviewScreen(
                                 color = Color.White,
                                 fontWeight = FontWeight.SemiBold,
                                 style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                item.classification.targetKind?.replace('_', ' ') ?: "Unclassified",
+                                color = Color(0xFFB8C2D3),
+                                style = MaterialTheme.typography.labelSmall
                             )
                             Text(
                                 "${item.source.kind.replace('_', ' ')} · ${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(item.evidence.capturedAt))}",
