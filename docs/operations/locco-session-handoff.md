@@ -328,3 +328,62 @@ Continue **P0: inspect PR #27 and PR #28 source-level correctness at their curre
 - Exact GitHub compare of PR #28 head `4606be837bc0e90c6f63e8db69ef6514baf8ba54` to PR #29 head `9c28b68f97c51069c8b6e9ce8bfed97b5de866fd`: DIVERGED, merge base `7150b97e5ba4ceffb256d16207536749b004a1cc`, PR #29 8 ahead / 3 behind.
 - Exact GitHub compare of PR #29 head `9c28b68f97c51069c8b6e9ce8bfed97b5de866fd` to PR #30 head `a5d19240dd0bba93bfac70b96c73fe2967ea5e58`: DIVERGED, merge base `7bfbc87c0fd6d85ee806578e17affa9c5a164bad`, PR #30 10 ahead / 2 behind.
 - Do not merge any member of this chain until both dependency edges are reconciled and exact-head checks rerun. Avoid force-pushing existing branches without a reviewed rebase plan; preserve all branch work.
+
+
+### 2026-12-05 — P0 dependency reconciliation and explicit capture integration
+
+This entry supersedes the older PR #28–#30 stack snapshot above. Always re-fetch live branch heads before acting.
+
+#### Dependency graph reconciled
+
+The prior PR #28 → #29 → #30 branches had stale base commits. Their Git histories were reconciled using merge commits that preserve each previous branch tip as a parent and retain the latest parent implementation:
+
+- PR #28 remains at `4606be837bc0e90c6f63e8db69ef6514baf8ba54`; it includes the v9 next-revision trigger and regression test.
+- PR #29 new head: `091a45f059dde2559eed4b14c55d912991877dc1`. Reconciliation merge parents: latest PR #28 head `4606be837bc0e90c6f63e8db69ef6514baf8ba54` and previous PR #29 head `9c28b68f97c51069c8b6e9ce8bfed97b5de866fd`.
+- PR #30 new head before PR #32 integration: `afcabdc81db0dce8461cef11b51ffe15ac3d2af2`. Reconciliation merge parents: new PR #29 head `091a45f059dde2559eed4b14c55d912991877dc1` and previous PR #30 head `a5d19240dd0bba93bfac70b96c73fe2967ea5e58`; documentation was corrected afterward to reflect the implemented adapter and actual remaining gaps.
+- Live branch comparisons at reconciliation: PR #29 vs PR #28 = ahead 9 / behind 0; PR #30 vs PR #29 = ahead 11 / behind 0. Both PRs report mergeable. Their base SHA metadata may retain the historical creation SHA; use branch-name comparisons and current refs, not stale PR base_sha fields.
+
+Exact-head CI at the last check:
+- PR #29 `091a45f...`: Rust core PASS, Android debug APK PASS, security/policy PASS, change governance PASS.
+- PR #30 `afcabdc...`: Android debug APK PASS, security/policy PASS, change governance PASS. No separate Rust workflow was listed for this head because the final PR #30 changes are Android/Kotlin/docs and the Rust validator is in PR #29.
+- No independent reviews were present. Neither PR is merged.
+
+#### Source-level finding
+
+The main-branch `MainActivity.kt` caller was confirmed to call only `storeSessionNoteWithEvidence(...)`; shared text was therefore stored through the note/session path. The current main source did not contain a universal Offer classifier. The user's installed-APK “everything becomes offer” report remains unverified; do not claim a root cause or fix without the exact installed APK and a reproducible input.
+
+#### PR #32 — explicit capture intent and review queue
+
+[PR #32](https://github.com/ysfclc/Locco/pull/32) is open and draft, stacked on PR #30. Its branch is `feature/locco-explicit-capture-intent-v1`.
+
+Latest observed head at this handoff update: `2c5a68235ca18ab2b1a8469dd6f97aaf93e6737a`. Re-fetch because further commits may have landed.
+
+Scope:
+- Explicit capture intents: Note, Link, Unclassified.
+- Incoming Android shared text defaults to Unclassified, never a guessed Note or Offer.
+- Explicit Note/Link choices persist a Rust-validated, confirmed `explicit_user` classification through the PR #30 adapter.
+- Unclassified stores targetless evidence in the review-needed state.
+- A Review tab displays the latest pending classification with original evidence and source provenance.
+- Explicit Note/Link review decisions append a new revision; original evidence/history is retained.
+- Unit tests cover the intent factory. SQLCipher instrumentation verifies evidence/source in review results and removal from the latest-only queue after correction.
+- PR #30 contract/ADR docs now accurately state the validator, persistence adapter and still-pending Compose integration/review UI status.
+
+PR #32 CI at last check:
+- Android debug APK run `47539135248`: IN PROGRESS.
+- Security/policy run `47539135090`: IN PROGRESS.
+- Initial change-governance run `47539135116`: FAIL because the PR body omitted mandatory repository change-contract sections. The PR body has since been corrected and governance rerun `47539199344` was IN PROGRESS at last check. Inspect that run before proceeding.
+- No local tests: `/testbed` is not mounted in this session.
+- No independent review, emulator walkthrough or physical Redmi test.
+- No APK released.
+
+#### Current next steps
+
+1. Re-fetch PR #29, #30, #32 exact heads and exact-head workflow runs. Resolve any failed/cancelled checks; do not assume the previous run applies after a new commit.
+2. Review PR #32 code and instrumented tests, especially SQLCipher review query cursor behavior, concurrent refresh ordering, state/loading/error paths, and no data loss on correction.
+3. Fix every failing test/check with a regression test. Keep PR #32 draft.
+4. Obtain independent review; none is currently recorded.
+5. After capture integration is stable, proceed with the full native workspace redesign under #24 (Home/Library/Activity IA, actual design-token usage, complete empty/loading/error/permission states, accessibility and screenshot audit).
+6. Reproduce the user's installed APK offer issue once its exact version/build/source SHA and sample are available; until then mark root cause UNVERIFIED.
+7. Only then proceed to physical Redmi in-place upgrade and release gates.
+
+No PR #28–#32 merge, signed APK delivery or physical-device acceptance is claimed.
