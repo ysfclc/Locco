@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -73,6 +74,7 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
     var captureTitle by remember { mutableStateOf("") }
     var captureLocator by remember { mutableStateOf("") }
     var captureKind by remember { mutableStateOf("manual_text") }
+    var captureIntent by remember { mutableStateOf(CaptureIntent.NOTE) }
     var captureError by remember { mutableStateOf<String?>(null) }
     var captureNotice by remember { mutableStateOf<String?>(null) }
     var isSaving by remember { mutableStateOf(false) }
@@ -101,6 +103,7 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
                 captureTitle = incoming.title.orEmpty()
                 captureLocator = ""
                 captureKind = "shared_text"
+                captureIntent = CaptureIntent.REVIEW_LATER
             } else {
                 captureText = ""
             }
@@ -168,24 +171,18 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
         val db = database
         if (db == null || storageError != null || isSaving) return
         if (captureText.isBlank()) {
-            captureError = "Add some text before saving."
+            captureError = if (captureIntent == CaptureIntent.LINK) {
+                "Add the page URL or some page content before saving."
+            } else {
+                "Add some content before saving."
+            }
             return
         }
+
         val capturedAt = System.currentTimeMillis()
-        val nextSession = SessionKernel.capture(
-            current = activeSession,
-            text = captureText,
-            timestamp = capturedAt,
-            noteId = UUID.randomUUID().toString(),
-            sessionId = UUID.randomUUID().toString()
-        ) ?: run {
-            captureError = "Add some text before saving."
-            return
-        }
-        val note = nextSession.notes.last()
         val prepared = runCatching {
             CaptureKernel.prepare(
-                text = note.text,
+                text = captureText,
                 title = captureTitle,
                 locator = captureLocator,
                 capturedAt = capturedAt,
@@ -197,7 +194,34 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
             captureError = failure.message ?: "This content could not be captured."
             return
         } ?: run {
-            captureError = "Add some text before saving."
+            captureError = "Add some content before saving."
+            return
+        }
+
+        val classification = runCatching {
+            CaptureClassificationFactory.create(
+                intent = captureIntent,
+                evidenceId = prepared.evidence.id,
+                evidenceText = prepared.evidence.excerpt,
+                sourceUrl = prepared.source.locator,
+                title = captureTitle
+            )
+        }.getOrElse { failure ->
+            captureError = failure.message ?: "This content could not be classified safely."
+            return
+        }
+
+        val nextSession = if (captureIntent == CaptureIntent.NOTE) {
+            SessionKernel.capture(
+                current = activeSession,
+                text = prepared.evidence.excerpt,
+                timestamp = capturedAt,
+                noteId = UUID.randomUUID().toString(),
+                sessionId = UUID.randomUUID().toString()
+            )
+        } else null
+        if (captureIntent == CaptureIntent.NOTE && nextSession == null) {
+            captureError = "Add some content before saving."
             return
         }
 
@@ -206,28 +230,60 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
             captureError = null
             sessionError = null
             val result = withContext(Dispatchers.IO) {
-                runCatching { db.storeSessionNoteWithEvidence(nextSession, note, prepared.source, prepared.evidence) }
+                runCatching {
+                    if (captureIntent == CaptureIntent.NOTE) {
+                        val session = requireNotNull(nextSession)
+                        val note = session.notes.last()
+                        db.storeSessionNoteWithEvidence(
+                            session,
+                            note,
+                            prepared.source,
+                            prepared.evidence,
+                            classification
+                        )
+                    } else {
+                        db.storeTypedCaptureWithEvidence(
+                            prepared.source,
+                            prepared.evidence,
+                            classification
+                        )
+                    }
+                    nextSession
+                }
             }
-            result.onSuccess {
-                sessions = (sessions.filterNot { it.id == nextSession.id } + nextSession)
-                    .sortedWith(compareByDescending<Session> { it.time }.thenBy { it.id })
-                activeSessionId = nextSession.id
+            result.onSuccess { savedSession ->
+                if (savedSession != null) {
+                    sessions = (sessions.filterNot { it.id == savedSession.id } + savedSession)
+                        .sortedWith(compareByDescending<Session> { it.time }.thenBy { it.id })
+                    activeSessionId = savedSession.id
+                    captureNotice = "Saved as a note in session \"${savedSession.title}\"."
+                } else {
+                    captureNotice = when (captureIntent) {
+                        CaptureIntent.LINK -> "Saved as a link. Its source evidence is preserved."
+                        CaptureIntent.REVIEW_LATER -> "Saved to Review without assigning a semantic type."
+                        CaptureIntent.NOTE -> "Saved."
+                    }
+                }
                 captureText = ""
                 captureTitle = ""
                 captureLocator = ""
                 captureKind = "manual_text"
-                captureNotice = "Saved in session \"${nextSession.title}\" and linked to source evidence."
+                captureIntent = CaptureIntent.NOTE
                 selectedTab = LoccoTab.Capture
-                val pageResult = withContext(Dispatchers.IO) { runCatching { db.readTimelinePage(limit = 40) } }
+
+                val pageResult = withContext(Dispatchers.IO) {
+                    runCatching { db.readTimelinePage(limit = 40) }
+                }
                 pageResult.onSuccess { page ->
                     timeline = page.entries
                     nextCursor = page.nextCursor
                     timelineError = null
                 }.onFailure { failure ->
-                    timelineError = failure.message ?: "The note was saved, but the evidence timeline could not be refreshed."
+                    timelineError = failure.message
+                        ?: "The capture was saved, but the evidence timeline could not be refreshed."
                 }
             }.onFailure { failure ->
-                captureError = failure.message ?: "Locco could not save this note and its evidence."
+                captureError = failure.message ?: "Locco could not save this capture and its evidence."
             }
             isSaving = false
         }
@@ -285,6 +341,8 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
                             locator = captureLocator,
                             onLocatorChange = { captureLocator = it; captureError = null },
                             sourceKind = captureKind,
+                            intent = captureIntent,
+                            onIntentChange = { captureIntent = it; captureError = null },
                             notice = captureNotice,
                             error = captureError ?: storageError,
                             sessionError = sessionError,
@@ -341,6 +399,8 @@ private fun CaptureScreen(
     locator: String,
     onLocatorChange: (String) -> Unit,
     sourceKind: String,
+    intent: CaptureIntent,
+    onIntentChange: (CaptureIntent) -> Unit,
     notice: String?,
     error: String?,
     sessionError: String?,
@@ -381,7 +441,34 @@ private fun CaptureScreen(
                 }
             }
         }
-        Text("Add a note or share text from another app. Nothing is stored until you tap Save note.", color = Color.Gray, style = MaterialTheme.typography.bodyMedium)
+        Text("Choose how Locco should keep this content.", color = Color.Gray, style = MaterialTheme.typography.bodyMedium)
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip(
+                selected = intent == CaptureIntent.NOTE,
+                onClick = { onIntentChange(CaptureIntent.NOTE) },
+                label = { Text("Note") }
+            )
+            FilterChip(
+                selected = intent == CaptureIntent.LINK,
+                onClick = { onIntentChange(CaptureIntent.LINK) },
+                label = { Text("Link") }
+            )
+            FilterChip(
+                selected = intent == CaptureIntent.REVIEW_LATER,
+                onClick = { onIntentChange(CaptureIntent.REVIEW_LATER) },
+                label = { Text("Review later") }
+            )
+        }
+        if (intent == CaptureIntent.REVIEW_LATER) {
+            Text(
+                "Locco will preserve the original evidence without guessing what it means.",
+                color = Color(0xFFBDEFE2),
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
         if (sourceKind == "shared_text" && notice != null) {
             Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF182B35))) {
                 Text(notice, color = Color(0xFFBDEFE2), modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
@@ -391,7 +478,8 @@ private fun CaptureScreen(
         }
         OutlinedTextField(
             value = text, onValueChange = onTextChange, modifier = Modifier.fillMaxWidth(),
-            label = { Text("Note") }, placeholder = { Text("Write something worth keeping…") },
+            label = { Text(if (intent == CaptureIntent.LINK) "Page URL or content" else "Content") },
+            placeholder = { Text(if (intent == CaptureIntent.LINK) "Paste a page URL or its content…" else "Write or review something worth keeping…") },
             minLines = 5, maxLines = 12
         )
         OutlinedTextField(
@@ -400,7 +488,8 @@ private fun CaptureScreen(
         )
         OutlinedTextField(
             value = locator, onValueChange = onLocatorChange, modifier = Modifier.fillMaxWidth(), singleLine = true,
-            label = { Text("Source URL (optional)") }, placeholder = { Text("https://…") }
+            label = { Text(if (intent == CaptureIntent.LINK) "Link URL (required if not in content)" else "Source URL (optional)") },
+            placeholder = { Text("https://…") }
         )
         if (error != null) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         if (sessionError != null) Text(sessionError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -408,10 +497,16 @@ private fun CaptureScreen(
             TextButton(onClick = onViewTimeline) { Text("Evidence") }
             Spacer(Modifier.weight(1f))
             Button(onClick = onSave, enabled = text.isNotBlank() && !isSaving && error == null) {
-                Text(if (isSaving) "Saving…" else "Save note")
+                Text(
+                    if (isSaving) "Saving…" else when (intent) {
+                        CaptureIntent.NOTE -> "Save note"
+                        CaptureIntent.LINK -> "Save link"
+                        CaptureIntent.REVIEW_LATER -> "Send to review"
+                    }
+                )
             }
         }
-        Text("Each note is stored in its session and linked to encrypted source evidence.",
+        Text("Original content and source evidence are stored locally in encrypted storage.",
             color = Color.Gray, style = MaterialTheme.typography.labelSmall,
             modifier = Modifier.align(Alignment.CenterHorizontally))
     }
