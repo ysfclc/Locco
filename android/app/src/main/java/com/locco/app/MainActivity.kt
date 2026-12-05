@@ -103,7 +103,7 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
                 captureTitle = incoming.title.orEmpty()
                 captureLocator = ""
                 captureKind = "shared_text"
-                captureIntent = CaptureIntent.REVIEW_LATER
+                captureIntent = CaptureIntent.UNCLASSIFIED
             } else {
                 captureText = ""
             }
@@ -170,8 +170,13 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
     fun saveCapture() {
         val db = database
         if (db == null || storageError != null || isSaving) return
-        if (captureText.isBlank()) {
-            captureError = if (captureIntent == CaptureIntent.LINK) {
+        val selectedIntent = captureIntent
+        val textValue = captureText
+        val titleValue = captureTitle
+        val locatorValue = captureLocator
+        val sourceKindValue = captureKind
+        if (textValue.isBlank()) {
+            captureError = if (selectedIntent == CaptureIntent.LINK) {
                 "Add the page URL or some page content before saving."
             } else {
                 "Add some content before saving."
@@ -182,13 +187,13 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
         val capturedAt = System.currentTimeMillis()
         val prepared = runCatching {
             CaptureKernel.prepare(
-                text = captureText,
-                title = captureTitle,
-                locator = captureLocator,
+                text = textValue,
+                title = titleValue,
+                locator = locatorValue,
                 capturedAt = capturedAt,
                 sourceId = UUID.randomUUID().toString(),
                 evidenceId = UUID.randomUUID().toString(),
-                sourceKind = captureKind
+                sourceKind = sourceKindValue
             )
         }.getOrElse { failure ->
             captureError = failure.message ?: "This content could not be captured."
@@ -200,18 +205,18 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
 
         val classification = runCatching {
             CaptureClassificationFactory.create(
-                intent = captureIntent,
+                intent = selectedIntent,
                 evidenceId = prepared.evidence.id,
                 evidenceText = prepared.evidence.excerpt,
                 sourceUrl = prepared.source.locator,
-                title = captureTitle
+                title = titleValue
             )
         }.getOrElse { failure ->
             captureError = failure.message ?: "This content could not be classified safely."
             return
         }
 
-        val nextSession = if (captureIntent == CaptureIntent.NOTE) {
+        val nextSession = if (selectedIntent == CaptureIntent.NOTE) {
             SessionKernel.capture(
                 current = activeSession,
                 text = prepared.evidence.excerpt,
@@ -220,7 +225,7 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
                 sessionId = UUID.randomUUID().toString()
             )
         } else null
-        if (captureIntent == CaptureIntent.NOTE && nextSession == null) {
+        if (selectedIntent == CaptureIntent.NOTE && nextSession == null) {
             captureError = "Add some content before saving."
             return
         }
@@ -231,7 +236,7 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
             sessionError = null
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    if (captureIntent == CaptureIntent.NOTE) {
+                    if (selectedIntent == CaptureIntent.NOTE) {
                         val session = requireNotNull(nextSession)
                         val note = session.notes.last()
                         db.storeSessionNoteWithEvidence(
@@ -258,9 +263,9 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
                     activeSessionId = savedSession.id
                     captureNotice = "Saved as a note in session \"${savedSession.title}\"."
                 } else {
-                    captureNotice = when (captureIntent) {
+                    captureNotice = when (selectedIntent) {
                         CaptureIntent.LINK -> "Saved as a link. Its source evidence is preserved."
-                        CaptureIntent.REVIEW_LATER -> "Saved to Review without assigning a semantic type."
+                        CaptureIntent.UNCLASSIFIED -> "Saved to Review without assigning a semantic type."
                         CaptureIntent.NOTE -> "Saved."
                     }
                 }
@@ -449,20 +454,23 @@ private fun CaptureScreen(
             FilterChip(
                 selected = intent == CaptureIntent.NOTE,
                 onClick = { onIntentChange(CaptureIntent.NOTE) },
+                enabled = !isSaving,
                 label = { Text("Note") }
             )
             FilterChip(
                 selected = intent == CaptureIntent.LINK,
                 onClick = { onIntentChange(CaptureIntent.LINK) },
+                enabled = !isSaving,
                 label = { Text("Link") }
             )
             FilterChip(
-                selected = intent == CaptureIntent.REVIEW_LATER,
-                onClick = { onIntentChange(CaptureIntent.REVIEW_LATER) },
+                selected = intent == CaptureIntent.UNCLASSIFIED,
+                onClick = { onIntentChange(CaptureIntent.UNCLASSIFIED) },
+                enabled = !isSaving,
                 label = { Text("Review later") }
             )
         }
-        if (intent == CaptureIntent.REVIEW_LATER) {
+        if (intent == CaptureIntent.UNCLASSIFIED) {
             Text(
                 "Locco will preserve the original evidence without guessing what it means.",
                 color = Color(0xFFBDEFE2),
@@ -477,17 +485,17 @@ private fun CaptureScreen(
             Text(notice, color = Color(0xFFBDEFE2), style = MaterialTheme.typography.bodySmall)
         }
         OutlinedTextField(
-            value = text, onValueChange = onTextChange, modifier = Modifier.fillMaxWidth(),
+            value = text, onValueChange = onTextChange, modifier = Modifier.fillMaxWidth(), enabled = !isSaving,
             label = { Text(if (intent == CaptureIntent.LINK) "Page URL or content" else "Content") },
             placeholder = { Text(if (intent == CaptureIntent.LINK) "Paste a page URL or its content…" else "Write or review something worth keeping…") },
             minLines = 5, maxLines = 12
         )
         OutlinedTextField(
-            value = title, onValueChange = onTitleChange, modifier = Modifier.fillMaxWidth(), singleLine = true,
+            value = title, onValueChange = onTitleChange, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !isSaving,
             label = { Text("Source title (optional)") }, placeholder = { Text("A short name for this source") }
         )
         OutlinedTextField(
-            value = locator, onValueChange = onLocatorChange, modifier = Modifier.fillMaxWidth(), singleLine = true,
+            value = locator, onValueChange = onLocatorChange, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !isSaving,
             label = { Text(if (intent == CaptureIntent.LINK) "Link URL (required if not in content)" else "Source URL (optional)") },
             placeholder = { Text("https://…") }
         )
@@ -501,7 +509,7 @@ private fun CaptureScreen(
                     if (isSaving) "Saving…" else when (intent) {
                         CaptureIntent.NOTE -> "Save note"
                         CaptureIntent.LINK -> "Save link"
-                        CaptureIntent.REVIEW_LATER -> "Send to review"
+                        CaptureIntent.UNCLASSIFIED -> "Send to review"
                     }
                 )
             }
