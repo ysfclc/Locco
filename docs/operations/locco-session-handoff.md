@@ -301,3 +301,10 @@ Continue **P0: inspect PR #27 and PR #28 source-level correctness at their curre
 - PR #29 base branch currently resolves to PR #28 branch head 4606be837bc0e90c6f63e8db69ef6514baf8ba54, while its PR metadata last reported old base SHA 7150b97e5ba4ceffb256d16207536749b004a1cc. Verify the actual merge-base/diff and rerun checks after parent changes before treating the stack as coherent. PR #30 depends on PR #29.
 - PR #28 latest head 4606be837bc0e90c6f63e8db69ef6514baf8ba54 includes the new contiguous-revision trigger and test. Rust core and governance passed; Android debug APK and security/policy were still in progress at last poll. Do not claim all green until rechecked.
 - P1 in this queue is now review/reconciliation of existing PR #29/#30, not reimplementation of their FFI or persistence API. P2 is the missing Compose capture UI and actual source integration.
+
+
+### 2026-12-05 — PR #31 evidence parser correction
+
+- The first validation after adding PR #29/#30 details failed because the required Android identity labels must be unbulleted at the start of their own lines, and the known-gaps section requires the literal capitalized word Unverified.
+- PR #31 body has been corrected to match the exact parser contract. Trigger a fresh synchronize event with this commit and verify the new workflow run; previous failed runs are stale evidence.
+- PR #28 exact-head Android debug APK and security/policy workflows remained in progress at the last poll; do not mark complete until rechecked.
