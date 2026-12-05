@@ -87,6 +87,7 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
     var sessionError by remember { mutableStateOf<String?>(null) }
     val activeSession = sessions.firstOrNull { it.id == activeSessionId }
     var isTimelineLoading by remember { mutableStateOf(false) }
+    var timelineLoadGeneration by remember { mutableStateOf(0) }
     var timelineError by remember { mutableStateOf<String?>(null) }
     var storageError by remember { mutableStateOf(databaseResult.exceptionOrNull()?.message) }
     var reviewItems by remember { mutableStateOf<List<CaptureReviewItem>>(emptyList()) }
@@ -136,7 +137,8 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
     }
     fun reloadTimeline() {
         val db = database ?: return
-        if (isTimelineLoading) return
+        val generation = timelineLoadGeneration + 1
+        timelineLoadGeneration = generation
         scope.launch {
             isTimelineLoading = true
             val result = withContext(Dispatchers.IO) {
@@ -146,18 +148,20 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
                     page to classifications
                 }
             }
-            result.onSuccess { (page, classifications) ->
-                timeline = page.entries
-                classificationsByEvidenceId = classifications
-                nextCursor = page.nextCursor
-                timelineError = null
-                storageError = null
-            }.onFailure { failure ->
-                val message = failure.message ?: "Locco could not read its encrypted timeline."
-                timelineError = message
-                storageError = message
+            if (generation == timelineLoadGeneration) {
+                result.onSuccess { (page, classifications) ->
+                    timeline = page.entries
+                    classificationsByEvidenceId = classifications
+                    nextCursor = page.nextCursor
+                    timelineError = null
+                    storageError = null
+                }.onFailure { failure ->
+                    val message = failure.message ?: "Locco could not read its encrypted timeline."
+                    timelineError = message
+                    storageError = message
+                }
+                isTimelineLoading = false
             }
-            isTimelineLoading = false
         }
     }
 
@@ -186,6 +190,8 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
         val db = database ?: return
         val cursor = nextCursor ?: return
         if (isTimelineLoading) return
+        val generation = timelineLoadGeneration + 1
+        timelineLoadGeneration = generation
         scope.launch {
             isTimelineLoading = true
             val result = withContext(Dispatchers.IO) {
@@ -195,15 +201,17 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
                     page to classifications
                 }
             }
-            result.onSuccess { (page, classifications) ->
-                timeline = timeline + page.entries
-                classificationsByEvidenceId = classificationsByEvidenceId + classifications
-                nextCursor = page.nextCursor
-                timelineError = null
-            }.onFailure { failure ->
-                timelineError = failure.message ?: "Locco could not load the next timeline page."
+            if (generation == timelineLoadGeneration) {
+                result.onSuccess { (page, classifications) ->
+                    timeline = timeline + page.entries
+                    classificationsByEvidenceId = classificationsByEvidenceId + classifications
+                    nextCursor = page.nextCursor
+                    timelineError = null
+                }.onFailure { failure ->
+                    timelineError = failure.message ?: "Locco could not load the next timeline page."
+                }
+                isTimelineLoading = false
             }
-            isTimelineLoading = false
         }
     }
 
