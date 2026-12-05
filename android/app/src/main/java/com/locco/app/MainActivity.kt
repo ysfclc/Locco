@@ -80,6 +80,7 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
     var isSaving by remember { mutableStateOf(false) }
 
     var timeline by remember { mutableStateOf<List<TimelineEntry>>(emptyList()) }
+    var classificationsByEvidenceId by remember { mutableStateOf<Map<String, StoredCaptureClassification>>(emptyMap()) }
     var nextCursor by remember { mutableStateOf<TimelineCursor?>(null) }
     var sessions by remember { mutableStateOf<List<Session>>(emptyList()) }
     var activeSessionId by remember { mutableStateOf<String?>(null) }
@@ -138,9 +139,16 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
         if (isTimelineLoading) return
         scope.launch {
             isTimelineLoading = true
-            val result = withContext(Dispatchers.IO) { runCatching { db.readTimelinePage(limit = 40) } }
-            result.onSuccess { page ->
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val page = db.readTimelinePage(limit = 40)
+                    val classifications = db.readCaptureClassificationsForEvidence(page.entries.map { it.evidence.id })
+                    page to classifications
+                }
+            }
+            result.onSuccess { (page, classifications) ->
                 timeline = page.entries
+                classificationsByEvidenceId = classifications
                 nextCursor = page.nextCursor
                 timelineError = null
                 storageError = null
@@ -180,9 +188,16 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
         if (isTimelineLoading) return
         scope.launch {
             isTimelineLoading = true
-            val result = withContext(Dispatchers.IO) { runCatching { db.readTimelinePage(40, cursor) } }
-            result.onSuccess { page ->
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val page = db.readTimelinePage(40, cursor)
+                    val classifications = db.readCaptureClassificationsForEvidence(page.entries.map { it.evidence.id })
+                    page to classifications
+                }
+            }
+            result.onSuccess { (page, classifications) ->
                 timeline = timeline + page.entries
+                classificationsByEvidenceId = classificationsByEvidenceId + classifications
                 nextCursor = page.nextCursor
                 timelineError = null
             }.onFailure { failure ->
@@ -217,8 +232,8 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
             result.onSuccess {
                 reviewError = null
                 captureNotice = when (intent) {
-                    CaptureIntent.NOTE -> "Reviewed and saved as a note."
-                    CaptureIntent.LINK -> "Reviewed and saved as a link."
+                    CaptureIntent.NOTE -> "Confirmed as a note."
+                    CaptureIntent.LINK -> "Confirmed as a link."
                     CaptureIntent.UNCLASSIFIED -> "Item remains unclassified."
                 }
                 reloadTimeline()
@@ -343,17 +358,7 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
                 selectedTab = if (selectedIntent == CaptureIntent.UNCLASSIFIED) LoccoTab.Review else LoccoTab.Capture
                 reloadReviewQueue()
 
-                val pageResult = withContext(Dispatchers.IO) {
-                    runCatching { db.readTimelinePage(limit = 40) }
-                }
-                pageResult.onSuccess { page ->
-                    timeline = page.entries
-                    nextCursor = page.nextCursor
-                    timelineError = null
-                }.onFailure { failure ->
-                    timelineError = failure.message
-                        ?: "The capture was saved, but the evidence timeline could not be refreshed."
-                }
+                reloadTimeline()
             }.onFailure { failure ->
                 captureError = failure.message ?: "Locco could not save this capture and its evidence."
             }
@@ -428,6 +433,7 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
                         )
                         LoccoTab.Timeline -> TimelineScreen(
                             entries = timeline,
+                            classificationsByEvidenceId = classificationsByEvidenceId,
                             isLoading = isTimelineLoading,
                             error = timelineError ?: storageError,
                             hasMore = nextCursor != null,
@@ -684,12 +690,12 @@ private fun ReviewScreen(
                                 Button(
                                     onClick = { onSaveAsNote(item) },
                                     enabled = !isSaving && !item.evidence.excerpt.isNullOrBlank()
-                                ) { Text("Save as note") }
+                                ) { Text("Confirm as note") }
                                 if (!item.source.locator.isNullOrBlank()) {
                                     OutlinedButton(
                                         onClick = { onSaveAsLink(item) },
                                         enabled = !isSaving
-                                    ) { Text("Save as link") }
+                                    ) { Text("Confirm as link") }
                                 }
                             }
                         }
@@ -703,6 +709,7 @@ private fun ReviewScreen(
 @Composable
 private fun TimelineScreen(
     entries: List<TimelineEntry>,
+    classificationsByEvidenceId: Map<String, StoredCaptureClassification>,
     isLoading: Boolean,
     error: String?,
     hasMore: Boolean,
@@ -743,6 +750,16 @@ private fun TimelineScreen(
                                 "${entry.source.kind.replace('_', ' ')} · ${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(entry.evidence.capturedAt))}",
                                 color = Color.Gray, style = MaterialTheme.typography.labelSmall
                             )
+                            val classification = classificationsByEvidenceId[entry.evidence.id]
+                            val semanticStatus = when {
+                                classification == null -> "No semantic label"
+                                classification.reviewState == CaptureReviewState.NEEDS_REVIEW ->
+                                    classification.targetKind?.let { "Review: ${it.replace('_', ' ')}" } ?: "Needs review"
+                                classification.reviewState == CaptureReviewState.REJECTED ->
+                                    classification.targetKind?.let { "Rejected: ${it.replace('_', ' ')}" } ?: "Rejected"
+                                else -> classification.targetKind?.replace('_', ' ') ?: "Unclassified"
+                            }
+                            Text(semanticStatus, color = Color(0xFFB8C2D3), style = MaterialTheme.typography.labelSmall)
                             val excerpt = entry.evidence.excerpt
                             Text(
                                 excerpt?.let { if (it.length > 520) it.take(520) + "…" else it }
