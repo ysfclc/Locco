@@ -32,7 +32,7 @@ internal data class Note(val id: String, val text: String, val time: Long)
 internal data class Session(val id: String, val title: String, val time: Long, val notes: List<Note>)
 
 internal data class SharedCapture(val token: String, val text: String, val title: String?, val error: String? = null)
-private enum class LoccoTab { Capture, Timeline, Library, Observe }
+private enum class LoccoTab { Capture, Timeline, Library, Review, Observe }
 
 class MainActivity : ComponentActivity() {
     private var incomingCapture by mutableStateOf<SharedCapture?>(null)
@@ -88,6 +88,9 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
     var isTimelineLoading by remember { mutableStateOf(false) }
     var timelineError by remember { mutableStateOf<String?>(null) }
     var storageError by remember { mutableStateOf(databaseResult.exceptionOrNull()?.message) }
+    var reviewItems by remember { mutableStateOf<List<CaptureReviewItem>>(emptyList()) }
+    var isReviewLoading by remember { mutableStateOf(false) }
+    var reviewError by remember { mutableStateOf<String?>(null) }
 
     DisposableEffect(database) {
         onDispose { runCatching { database?.close() } }
@@ -149,6 +152,24 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
         }
     }
 
+    fun reloadReviewQueue() {
+        val db = database ?: return
+        if (isReviewLoading) return
+        scope.launch {
+            isReviewLoading = true
+            val result = withContext(Dispatchers.IO) {
+                runCatching { db.readCaptureReviewItems(limit = 100) }
+            }
+            result.onSuccess {
+                reviewItems = it
+                reviewError = null
+            }.onFailure { failure ->
+                reviewError = failure.message ?: "Locco could not load items awaiting review."
+            }
+            isReviewLoading = false
+        }
+    }
+
     fun loadOlder() {
         val db = database ?: return
         val cursor = nextCursor ?: return
@@ -164,6 +185,44 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
                 timelineError = failure.message ?: "Locco could not load the next timeline page."
             }
             isTimelineLoading = false
+        }
+    }
+
+    fun resolveReviewItem(item: CaptureReviewItem, intent: CaptureIntent) {
+        val db = database ?: return
+        if (isSaving) return
+        val evidenceText = item.evidence.excerpt.orEmpty()
+        val draft = runCatching {
+            CaptureClassificationFactory.create(
+                intent = intent,
+                evidenceId = item.evidence.id,
+                evidenceText = evidenceText,
+                sourceUrl = item.source.locator,
+                title = item.source.title
+            )
+        }.getOrElse { failure ->
+            reviewError = failure.message ?: "This item cannot be confirmed with that type."
+            return
+        }
+
+        scope.launch {
+            isSaving = true
+            val result = withContext(Dispatchers.IO) {
+                runCatching { db.storeCaptureClassification(draft, System.currentTimeMillis()) }
+            }
+            result.onSuccess {
+                reviewError = null
+                captureNotice = when (intent) {
+                    CaptureIntent.NOTE -> "Reviewed and saved as a note."
+                    CaptureIntent.LINK -> "Reviewed and saved as a link."
+                    CaptureIntent.UNCLASSIFIED -> "Item remains unclassified."
+                }
+                reloadTimeline()
+                reloadReviewQueue()
+            }.onFailure { failure ->
+                reviewError = failure.message ?: "Locco could not save this review decision."
+            }
+            isSaving = false
         }
     }
 
@@ -274,7 +333,8 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
                 captureLocator = ""
                 captureKind = "manual_text"
                 captureIntent = CaptureIntent.NOTE
-                selectedTab = LoccoTab.Capture
+                selectedTab = if (selectedIntent == CaptureIntent.UNCLASSIFIED) LoccoTab.Review else LoccoTab.Capture
+                reloadReviewQueue()
 
                 val pageResult = withContext(Dispatchers.IO) {
                     runCatching { db.readTimelinePage(limit = 40) }
@@ -295,6 +355,7 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
     }
     LaunchedEffect(database) {
         reloadTimeline()
+        reloadReviewQueue()
         val db = database ?: return@LaunchedEffect
         val result = withContext(Dispatchers.IO) { runCatching { db.readSessions() } }
         result.onSuccess { loaded ->
@@ -325,6 +386,7 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
                             LoccoTab.Capture -> "Capture"
                             LoccoTab.Timeline -> "Timeline"
                             LoccoTab.Library -> "Notes"
+                            LoccoTab.Review -> "Review"
                             LoccoTab.Observe -> "Activity"
                         },
                         color = Color.White, style = MaterialTheme.typography.titleMedium
@@ -371,6 +433,15 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
                             onOpen = { session -> activeSessionId = session.id; selectedTab = LoccoTab.Capture },
                             onNew = ::createSession
                         )
+                        LoccoTab.Review -> ReviewScreen(
+                            items = reviewItems,
+                            isLoading = isReviewLoading,
+                            isSaving = isSaving,
+                            error = reviewError ?: storageError,
+                            onRefresh = ::reloadReviewQueue,
+                            onSaveAsNote = { resolveReviewItem(it, CaptureIntent.NOTE) },
+                            onSaveAsLink = { resolveReviewItem(it, CaptureIntent.LINK) }
+                        )
                         LoccoTab.Observe -> ObserverScreen()
                     }
                 }
@@ -379,6 +450,7 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
                         LoccoTab.Capture to "Capture",
                         LoccoTab.Timeline to "Timeline",
                         LoccoTab.Library to "Sessions",
+                        LoccoTab.Review to "Review",
                         LoccoTab.Observe to "Activity"
                     ).forEach { (tab, label) ->
                         NavigationBarItem(
@@ -519,6 +591,90 @@ private fun CaptureScreen(
             modifier = Modifier.align(Alignment.CenterHorizontally))
     }
 }
+@Composable
+private fun ReviewScreen(
+    items: List<CaptureReviewItem>,
+    isLoading: Boolean,
+    isSaving: Boolean,
+    error: String?,
+    onRefresh: () -> Unit,
+    onSaveAsNote: (CaptureReviewItem) -> Unit,
+    onSaveAsLink: (CaptureReviewItem) -> Unit
+) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Needs your judgement", color = Color.White, style = MaterialTheme.typography.headlineSmall)
+                Text(
+                    if (items.isEmpty()) "No pending interpretations" else "${items.size} items awaiting review",
+                    color = Color.Gray,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            TextButton(onClick = onRefresh, enabled = !isLoading) { Text("Refresh") }
+        }
+        if (error != null) {
+            Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
+        if (items.isEmpty() && !isLoading) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("You're all caught up.", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Shared content without a clear type will wait here until you decide what it is.",
+                        color = Color.Gray,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        } else {
+            LazyColumn(
+                Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(vertical = 12.dp)
+            ) {
+                items(items, key = { it.classification.id }) { item ->
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF171F2C))) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                item.source.title ?: item.source.kind.replace('_', ' '),
+                                color = Color.White,
+                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                "${item.source.kind.replace('_', ' ')} · ${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(item.evidence.capturedAt))}",
+                                color = Color.Gray,
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                            Text(
+                                item.evidence.excerpt ?: "Content text is unavailable; only its evidence reference is retained.",
+                                color = Color(0xFFE5EAF2),
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            item.classification.reason?.let {
+                                Text(it, color = Color(0xFFB8C2D3), style = MaterialTheme.typography.bodySmall)
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = { onSaveAsNote(item) },
+                                    enabled = !isSaving && !item.evidence.excerpt.isNullOrBlank()
+                                ) { Text("Save as note") }
+                                if (!item.source.locator.isNullOrBlank()) {
+                                    OutlinedButton(
+                                        onClick = { onSaveAsLink(item) },
+                                        enabled = !isSaving
+                                    ) { Text("Save as link") }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun TimelineScreen(
     entries: List<TimelineEntry>,
