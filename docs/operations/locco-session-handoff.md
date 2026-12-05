@@ -1,7 +1,7 @@
 # Locco — durable session handoff and execution queue
 
 **Document status:** working handoff; update this file whenever a milestone, branch, PR, verification result or blocker changes.  
-**Last reconciled:** 2026-12-04  
+**Last reconciled:** 2026-12-05  
 **Canonical product definition:** [locco-product-contract.md](../product/locco-product-contract.md)  
 **Roadmap:** [roadmap.md](../product/roadmap.md)  
 **Feedback register:** [feedback-register.md](../product/feedback-register.md)
@@ -53,13 +53,13 @@ The product contract is authoritative for the wider vision. This queue deliberat
 |---|---|---|---|---|
 | [#26](https://github.com/ysfclc/Locco/pull/26) | `product/locco-home-capture-ux` → `main` | `001d414dde3a965159fb86a937fa356a047bc8fc` | Design tokens + UX/capture blueprint; no screen redesign | Open, draft, unmerged |
 | [#27](https://github.com/ysfclc/Locco/pull/27) | `fix/locco-capture-semantics-v1` → `main` | `63e072e3d2ffa5a9c826d9111b2a7ec2d0f43370` | Typed capture semantics and review invariants; includes primary-evidence referential-integrity validation | Open, draft, unmerged |
-| [#28](https://github.com/ysfclc/Locco/pull/28) | `feature/locco-capture-persistence-v1` → `fix/locco-capture-semantics-v1` | `7150b97e5ba4ceffb256d16207536749b004a1cc` | Rust-owned schema v9 append-only typed classification persistence and migration coverage | Open, draft, unmerged |
+| [#28](https://github.com/ysfclc/Locco/pull/28) | `feature/locco-capture-persistence-v1` → `fix/locco-capture-semantics-v1` | `4606be837bc0e90c6f63e8db69ef6514baf8ba54` | Rust-owned schema v9 append-only typed classification persistence, contiguous revision enforcement and migration coverage | Open, draft, unmerged |
 
 PR #28 is stacked on PR #27. Do not retarget, rebase, merge or close either one without re-reading their exact current state and preserving that dependency. PR #26 is independent and based on main.
 
 ### Exact-head CI evidence for PR #28
 
-For head `7150b97e5ba4ceffb256d16207536749b004a1cc`, the GitHub Actions workflow-run listing returned these completed successful runs:
+For prior head `7150b97e5ba4ceffb256d16207536749b004a1cc`, the GitHub Actions workflow-run listing returned these completed successful runs:
 
 - Change governance — run `47330132394`
 - Security and policy checks — run `47329243540`
@@ -67,7 +67,7 @@ For head `7150b97e5ba4ceffb256d16207536749b004a1cc`, the GitHub Actions workflow
 - Change governance — run `47329243669`
 - Rust core checks — run `47329243821`
 
-The PR had no submitted reviews and no requested reviewers at the time checked. This is CI evidence, not independent review or product/device acceptance.
+The PR had no submitted reviews and no requested reviewers at the time checked. A follow-up audit found that the UNIQUE(evidence_id, revision) constraint prevented duplicates but did not enforce contiguous next revisions. PR #28 now adds a BEFORE INSERT trigger and a regression test rejecting gaps/out-of-order revisions. The new exact head is `4606be837bc0e90c6f63e8db69ef6514baf8ba54`; its Rust, Android, security and governance workflows were still running at last check (governance passed). Re-check all exact-head runs. This is CI evidence, not independent review or product/device acceptance.
 
 ### What these PRs do not yet prove
 
@@ -99,7 +99,7 @@ The order below is intentional. Reconcile current repo state before starting eac
 Tasks:
 - Re-fetch PR #27/#28 metadata, changed files, commits, review threads and exact-head workflow runs.
 - Inspect the Rust semantic model, validation rules, migration v9 DDL, triggers, foreign keys, FFI contract tests and Android encrypted-upgrade test—not just PR descriptions.
-- Check append-only semantics, revision ordering, duplicate handling, primary/supporting evidence integrity, timestamp behavior, malformed/oversized input, error propagation and transaction boundaries.
+- Check append-only semantics, revision ordering, duplicate handling, primary/supporting evidence integrity, timestamp behavior, malformed/oversized input, error propagation and transaction boundaries. ADR-0016 explicitly permits user-requested deletion; cascading deletion is therefore not automatically a defect, but deletion/retention UX and source/evidence cascade semantics must remain explicit and tested.
 - Confirm schema version progression from v8 to v9 and behavior on fresh databases, populated v8 databases, interrupted migrations and reopen.
 - Review whether the persistence model can represent correction/rejection without mutating historical evidence or allowing ambiguous records to become confirmed.
 - Record any defect as a focused fix with a regression test. Do not rewrite the stack wholesale.
@@ -224,7 +224,7 @@ Append a dated entry below whenever meaningful work is performed:
 
 ## 7. Current next action
 
-Start with **P0: inspect PR #27 and PR #28 source-level correctness at their current exact heads**, with particular attention to schema v9 migration/append-only invariants and the typed primary-evidence relationship. Then proceed to P1 only after P0's contract is stable. Do not start the UI implementation or claim the offer bug fixed merely because the PR checks pass.
+Continue **P0: inspect PR #27 and PR #28 source-level correctness at their current exact heads**, with particular attention to schema v9 migration/append-only invariants, contiguous revision enforcement, and the typed primary-evidence relationship. Then proceed to P1 only after P0's contract is stable. Do not start the UI implementation or claim the offer bug fixed merely because the PR checks pass.
 
 ---
 
@@ -275,3 +275,16 @@ Start with **P0: inspect PR #27 and PR #28 source-level correctness at their cur
 - Governance run `47427353125` passed the mandatory PR evidence contract but failed linked-issue validation because the PR feedback section also listed #7, whose canonical issue title prefix is LOC-0004 rather than LOC-0007.
 - The PR feedback section now contains only the correctly paired canonical records LOC-0024/#24 and LOC-0025/#25. Broader issues #7 and #15 remain linked in this handoff's task context, outside the PR validator's feedback-record list.
 - Trigger a fresh validation against the new head; do not weaken the issue-title validator.
+
+
+### 2026-12-05 — P0 schema audit: contiguous revision invariant
+
+- Inspected PR #28 Rust migration DDL, typed capture kernel, FFI migration bridge, migration harness and ADR-0016.
+- Confirmed that the SQL schema had a unique (evidence_id, revision) constraint but did not enforce that revisions are contiguous and inserted in order. The harness demonstrated a correction inserted as revision 3 after revisions 1 and 2, but did not test a skipped revision.
+- Added a BEFORE INSERT trigger in core/kernel/src/migrations.rs requiring NEW.revision = MAX(existing revision for evidence) + 1 (or 1 for the first row).
+- Added a migration harness regression test rejecting revision 5 after revision 3; updated ADR-0016 to state the database invariant.
+- Resulting PR #28 head: 4606be837bc0e90c6f63e8db69ef6514baf8ba54. Exact-head CI: change-governance run 47451503799 PASS; Rust core run 47451503742, Android debug APK run 47451503758, and security/policy run 47451503792 were IN PROGRESS at last poll. Do not mark the head green until all complete.
+- The initial suspicion about cascading deletes was checked against ADR-0016: explicit user deletion is an intentional product capability, and the foreign-key cascades are not called a defect here. Keep deletion behavior explicit and reviewable.
+- PR #31 session handoff was created and its PR evidence corrected. Exact head at last update should be re-fetched; a previous governance run failed due missing required PR evidence sections, then exact parser requirements were inspected and PR body updated. Do not rely on stale event payloads.
+- /testbed is absent in this execution environment; local Rust/Android tests NOT RUN.
+- Next: verify all PR #28 exact-head CI runs, inspect FFI/Kotlin boundary and SQLCipher test semantics, then update #25 and this handoff. No merge, release or device acceptance.
