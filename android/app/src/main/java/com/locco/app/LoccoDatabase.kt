@@ -295,6 +295,45 @@ internal class LoccoDatabase private constructor(
     fun readCaptureReviewQueue(limit: Int = 100): List<StoredCaptureClassification> =
         readCaptureClassifications(limit = limit, reviewState = CaptureReviewState.NEEDS_REVIEW)
 
+    /** Latest review-needed interpretations joined to their original evidence and source. */
+    fun readCaptureReviewItems(limit: Int = 100): List<CaptureReviewItem> {
+        val result = mutableListOf<CaptureReviewItem>()
+        readableDatabase.rawQuery(
+            "SELECT c.id,c.evidence_id,c.revision,c.schema_version,c.target_kind,c.payload_json," +
+                "c.method,c.confidence_basis_points,c.review_state,c.reason,c.created_at," +
+                "e.source_id,e.excerpt,e.content_hash,e.captured_at,s.kind,s.uri,s.title,s.captured_at " +
+                "FROM capture_classifications c " +
+                "JOIN evidence e ON e.id=c.evidence_id " +
+                "JOIN sources s ON s.id=e.source_id " +
+                "WHERE c.review_state='needs_review' AND " +
+                "c.revision=(SELECT MAX(latest.revision) FROM capture_classifications latest " +
+                "WHERE latest.evidence_id=c.evidence_id) " +
+                "ORDER BY c.created_at DESC,c.id ASC LIMIT ?",
+            arrayOf(limit.coerceIn(1, 500).toString())
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val classification = readCaptureClassification(cursor)
+                val sourceId = cursor.getString(11)
+                val evidence = EvidenceEntry(
+                    id = cursor.getString(1),
+                    sourceId = sourceId,
+                    excerpt = if (cursor.isNull(12)) null else cursor.getString(12),
+                    contentHash = if (cursor.isNull(13)) null else cursor.getString(13),
+                    capturedAt = cursor.getLong(14)
+                )
+                val source = SourceEntry(
+                    id = sourceId,
+                    kind = cursor.getString(15),
+                    locator = if (cursor.isNull(16)) null else cursor.getString(16),
+                    title = if (cursor.isNull(17)) null else cursor.getString(17),
+                    capturedAt = cursor.getLong(18)
+                )
+                result += CaptureReviewItem(classification, evidence, source)
+            }
+        }
+        return result
+    }
+
     private fun readCaptureClassification(cursor: Cursor): StoredCaptureClassification {
         val id = cursor.getString(0)
         val evidenceId = cursor.getString(1)
