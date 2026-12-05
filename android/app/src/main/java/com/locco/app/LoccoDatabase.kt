@@ -191,13 +191,27 @@ internal class LoccoDatabase private constructor(
     /** Append a new interpretation revision for existing evidence; never updates prior history. */
     fun storeCaptureClassification(
         classification: CaptureClassificationDraft,
-        createdAt: Long
+        createdAt: Long,
+        expectedRevision: Int? = null
     ): StoredCaptureClassification {
         require(createdAt >= 0L) { "Classification timestamp must be non-negative" }
+        expectedRevision?.let { require(it > 0) { "Expected classification revision must be positive" } }
         classification.validateWithRust()
         val db = writableDatabase
         db.beginTransaction()
         try {
+            expectedRevision?.let { expected ->
+                val latestRevision = db.rawQuery(
+                    "SELECT COALESCE(MAX(revision),0) FROM capture_classifications WHERE evidence_id=?",
+                    arrayOf(classification.evidenceId)
+                ).use { cursor ->
+                    check(cursor.moveToFirst())
+                    cursor.getInt(0)
+                }
+                check(latestRevision == expected) {
+                    "This review item has changed. Refresh the queue before deciding."
+                }
+            }
             val stored = storeClassificationWithinTransaction(db, classification, createdAt)
             db.setTransactionSuccessful()
             return stored
