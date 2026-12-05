@@ -268,7 +268,7 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
                 evidenceId = prepared.evidence.id,
                 evidenceText = prepared.evidence.excerpt,
                 sourceUrl = prepared.source.locator,
-                title = titleValue
+                title = titleValue.takeIf(String::isNotBlank)?.let { prepared.source.title }
             )
         }.getOrElse { failure ->
             captureError = failure.message ?: "This content could not be classified safely."
