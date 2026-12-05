@@ -321,3 +321,10 @@ Continue **P0: inspect PR #27 and PR #28 source-level correctness at their curre
 - PR #31 handoff head `b95adff8672d7a4e048efb94f0e809c54646e38e`: change-governance PASS (run `47452104679`); security/policy run `47452104690` still IN PROGRESS. The previous PR #31 governance failures were caused by strict PR-body parser requirements; the current body has been corrected and its governance run passes.
 - No independent reviews, merges, release APK or physical-device acceptance. `/testbed` absent; local tests NOT RUN.
 - Next single task: reconcile the PR #28→#29→#30 branch graph and review the exact diffs; do not start UI work or merge until this stack is coherent and independently reviewed.
+
+
+### 2026-12-05 — confirmed both stacked branch divergences
+
+- Exact GitHub compare of PR #28 head `4606be837bc0e90c6f63e8db69ef6514baf8ba54` to PR #29 head `9c28b68f97c51069c8b6e9ce8bfed97b5de866fd`: DIVERGED, merge base `7150b97e5ba4ceffb256d16207536749b004a1cc`, PR #29 8 ahead / 3 behind.
+- Exact GitHub compare of PR #29 head `9c28b68f97c51069c8b6e9ce8bfed97b5de866fd` to PR #30 head `a5d19240dd0bba93bfac70b96c73fe2967ea5e58`: DIVERGED, merge base `7bfbc87c0fd6d85ee806578e17affa9c5a164bad`, PR #30 10 ahead / 2 behind.
+- Do not merge any member of this chain until both dependency edges are reconciled and exact-head checks rerun. Avoid force-pushing existing branches without a reviewed rebase plan; preserve all branch work.
