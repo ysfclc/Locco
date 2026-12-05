@@ -479,7 +479,17 @@ def test_v8_to_v9_capture_classifications_are_typed_and_append_only() -> None:
     try:
         connection.execute(
             "INSERT INTO capture_classifications(id,evidence_id,revision,schema_version,target_kind,payload_json,method,confidence_basis_points,review_state,reason,created_at) "
-            "VALUES('duplicate-revision','ev-primary',3,1,'note','{}','explicit_user',NULL,'confirmed',NULL,31)"
+            "VALUES('revision-gap','ev-primary',5,1,'note','{}','explicit_user',NULL,'confirmed',NULL,31)"
+        )
+    except sqlite3.IntegrityError:
+        pass
+    else:
+        raise AssertionError("Classification revision gap was accepted")
+
+    try:
+        connection.execute(
+            "INSERT INTO capture_classifications(id,evidence_id,revision,schema_version,target_kind,payload_json,method,confidence_basis_points,review_state,reason,created_at) "
+            "VALUES('duplicate-revision','ev-primary',3,1,'note','{}','explicit_user',NULL,'confirmed',NULL,32)"
         )
     except sqlite3.IntegrityError:
         pass
