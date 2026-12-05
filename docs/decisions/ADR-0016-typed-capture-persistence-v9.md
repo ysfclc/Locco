@@ -1,7 +1,7 @@
 # ADR-0016: Persist typed capture interpretations as append-only revisions
 
-**Status:** Implemented in draft PR #28; pending independent review  
-**Date:** 2026-12-04  
+**Status:** Implemented in draft PRs #28, #29 and #30; pending independent review  
+**Date:** 2026-12-05  
 **Owners:** Product + Rust Kernel + Android  
 **Related:** LOC-0025, ADR-0004, ADR-0012, ADR-0015
 
@@ -40,7 +40,7 @@ Database constraints enforce envelope invariants:
 5. Model suggestions cannot self-confirm.
 6. Offers cannot become confirmed through a deterministic, structured-source or model method; explicit user confirmation is required.
 7. Review-needed and rejected interpretations require a reason.
-8. The evidence/revision pair is unique.
+8. The evidence/revision pair is unique, and a database trigger requires each new revision to be exactly the next revision for that evidence item.
 
 ### capture_classification_evidence
 
@@ -50,11 +50,13 @@ Supporting evidence references are stored as explicit foreign-key rows. The prim
 
 Classification rows and supporting evidence links reject in-place updates. A correction is inserted as the next revision; earlier interpretations remain inspectable. Explicit user deletion remains possible through the product's deletion path. No migration backfills or relabels existing records.
 
-## Validation boundary
+## Validation and persistence boundaries
 
-SQL enforces envelope and referential invariants, not the inner semantics of `payload_json`. The typed Rust constructors in ADR-0015 remain the domain validator. PR #29 adds a bounded JNI/FFI validation API that constructs and validates the corresponding typed Rust payload. Kotlin must not become a second source of semantic truth.
-
-PR #30 adds typed Kotlin payload models and an atomic SQLCipher read/write adapter. The adapter validates with Rust before writes, persists classification plus supporting evidence in one transaction, appends revisions instead of overwriting, and revalidates stored payloads before returning them. The capture/review UI is still pending; Compose must call the adapter and must never write directly to schema v9. This does not by itself fix the user's installed-app classification behavior.
+- PR #29 exposes a bounded JNI/FFI validation API that constructs and validates the corresponding typed Rust payload. Individual strings are capped at 65,536 UTF-8 bytes, field arrays at 40 entries, and aggregate payload fields at 131,072 bytes.
+- PR #30 adds typed Kotlin payload models and an SQLCipher write/read adapter. It validates with Rust before writes, persists source/evidence/classification/supporting evidence atomically, appends revisions instead of overwriting, and revalidates stored payloads before returning them.
+- Compose must call the adapter and must never write directly to schema v9.
+- Neither PR introduces an automatic classifier or a user-facing correction/review experience.
+- Existing Compose capture/share callers are not yet wired to this adapter; the legacy note-only path remains active until that integration lands.
 
 ## Migration and compatibility
 
@@ -66,18 +68,21 @@ PR #30 adds typed Kotlin payload models and an atomic SQLCipher read/write adapt
 
 ## Verification required
 
-- Rust migration catalogue and SQLite harness execute the exact v9 statements.
-- Fresh-install schema includes both tables, indexes and triggers.
-- Populated v8→v9 migration preserves existing records.
-- SQL constraints reject invalid state/method/target combinations, missing evidence and duplicate revisions.
-- Corrections append revisions without overwriting prior interpretations.
-- Android SQLCipher instrumentation verifies encrypted persistence across reopen and populated v8→v9 upgrade.
-- Physical Redmi upgrade and real capture behavior remain separate device acceptance gates.
+- [x] Rust migration catalogue and SQLite harness execute the exact v9 statements.
+- [x] Fresh-install schema includes both tables, indexes and triggers.
+- [x] Populated v8→v9 migration preserves existing records in automated tests.
+- [x] SQL constraints reject invalid state/method/target combinations, missing evidence and duplicate/out-of-order revisions.
+- [x] Corrections append revisions without overwriting prior interpretations in automated tests.
+- [x] Android SQLCipher instrumentation verifies encrypted persistence across reopen and populated v8→v9 upgrade.
+- [ ] Independent code/security review.
+- [ ] Compose capture/share integration and user-facing review/correction flows.
+- [ ] Physical Redmi upgrade and real capture behavior.
 
 ## Known gaps
 
-- No Kotlin classification read/write adapter is included in this migration.
-- No JNI/FFI payload validator is included yet.
-- No capture UI, correction UI or review queue is wired.
+- No automatic semantic classifier is connected.
+- No Compose capture caller currently writes a typed classification.
+- No user-facing review queue or correction editor is connected.
 - The exact APK/version/SHA showing the reported universal-offer behavior remains unknown.
-- The schema's payload JSON must not be written until Rust validation is available.
+- The reported behavior is not yet reproduced or proven fixed.
+- Physical-device verification and independent review remain pending.
