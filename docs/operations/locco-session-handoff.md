@@ -356,7 +356,7 @@ The main-branch `MainActivity.kt` caller was confirmed to call only `storeSessio
 
 [PR #32](https://github.com/ysfclc/Locco/pull/32) is open and draft, stacked on PR #30. Its branch is `feature/locco-explicit-capture-intent-v1`.
 
-Latest observed head at this handoff update: `92761aab2db7ebb6cbd454453cba5d90b7d73979`. Re-fetch because further commits may have landed.
+Latest observed head at this handoff update: `ca6cbbfafd48d5969c03f06c35900d1092d23243`. Re-fetch because further commits may have landed.
 
 Scope:
 - Explicit capture intents: Note, Link, Unclassified.
@@ -371,10 +371,12 @@ Scope:
 PR #32 CI at last check:
 - Earlier PR #32 head `2c5a682...` failed Kotlin compilation because `EvidenceEntry.excerpt` is nullable at the type boundary. The caller now requires the prepared excerpt before creating the classification; that fix is included in the later branch history.
 - A further review-integrity guard now requires the revision the user inspected; stale review decisions fail closed rather than appending over a newer decision.
+- The evidence timeline now displays the latest semantic status for loaded evidence IDs without modifying the evidence itself.
 - The FFI contract and ADR docs were updated to reflect the PR #32 Compose integration and remaining product/device gates.
-- Android debug APK run `47539772509`: IN PROGRESS (SDK setup underway at last check).
-- Security/policy run `47539772514`: IN PROGRESS (dependency audit tools installing at last check).
-- Change governance run `47539772525`: PASS.
+- Current branch comparison: 24 commits ahead of PR #30 base, 0 behind.
+- Android debug APK run `47540131802`: IN PROGRESS.
+- Security/policy run `47540131791`: IN PROGRESS.
+- Change governance run `47540131805`: PASS.
 - Earlier governance and compile failures are historical runs on earlier heads, not results for the current head.
 - No local tests: `/testbed` is not mounted in this session.
 - No independent review, emulator walkthrough or physical Redmi test.
