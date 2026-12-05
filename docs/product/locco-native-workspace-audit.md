@@ -8,7 +8,7 @@
 
 Locco has working acquisition, encrypted evidence, typed classifications, a review queue and Android observation adapters. The current native shell still presents those capabilities as five unrelated destinations and long scrolling forms. It does not yet feel like one inspectable workspace.
 
-The redesign must bring existing capabilities together without inventing data, weakening consent, hiding provenance or replacing the app. It is not a visual reskin and must not become a generic CRM dashboard. The existing Locco application is extended/repaired; no replacement application is created.
+The redesign must bring existing capabilities together without inventing data, weakening consent, hiding provenance or replacing the app. It is not a visual reskin and must not become a generic CRM dashboard. The existing Locco application is extended/repaired; no replacement application is created. This workspace milestone builds on the already-integrated typed capture and review path without replacing it.
 
 ## 2. Audited baseline at PR #32
 
