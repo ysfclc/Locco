@@ -48,6 +48,7 @@ class CaptureClassificationPersistenceInstrumentedTest {
             assertEquals("note", stored.targetKind)
             assertEquals(sentinel, (stored.payload as CapturePayload.Note).body)
             assertEquals(stored, first.readCaptureClassifications().single())
+            assertEquals(mapOf(evidence.id to stored), first.readCaptureClassificationsForEvidence(listOf(evidence.id)))
             assertTrue(first.readCaptureReviewQueue().isEmpty())
         } finally {
             first.close()
@@ -183,6 +184,7 @@ class CaptureClassificationPersistenceInstrumentedTest {
                 db.storeCaptureClassification(staleLinkDecision, 303L, expectedRevision = 1)
             }
             assertEquals(CapturePayload.Note("A useful sentence"), db.readCaptureClassifications().single().payload)
+            assertEquals(CaptureReviewState.CONFIRMED, db.readCaptureClassificationsForEvidence(listOf(evidence.id)).getValue(evidence.id).reviewState)
             assertEquals(listOf(2, 1), db.readCaptureClassificationHistory(evidence.id).map { it.revision })
         } finally {
             db.close()
