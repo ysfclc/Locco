@@ -370,7 +370,7 @@ internal fun EvidenceDetailScreen(
                                     style = MaterialTheme.typography.titleMedium
                                 )
                                 EvidenceDetailField("Revision", revision.revision.toString())
-                                EvidenceDetailField("Method", revision.method?.wireValue ?: "Not recorded")
+                                EvidenceDetailField("Method", revision.method ?: "Not recorded")
                                 EvidenceDetailField("Recorded", DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(revision.createdAt)))
                                 EvidenceDetailField("Reason", revision.reason ?: "Not recorded")
                             }
