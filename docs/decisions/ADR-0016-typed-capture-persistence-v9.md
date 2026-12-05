@@ -40,7 +40,8 @@ Database constraints enforce envelope invariants:
 5. Model suggestions cannot self-confirm.
 6. Offers cannot become confirmed through a deterministic, structured-source or model method; explicit user confirmation is required.
 7. Review-needed and rejected interpretations require a reason.
-8. The evidence/revision pair is unique.
+8. Revisions start at 1 and are contiguous/monotonically increasing per evidence item; the database rejects gaps, out-of-order inserts and duplicate revisions.
+9. The evidence/revision pair is unique.
 
 ### capture_classification_evidence
 
