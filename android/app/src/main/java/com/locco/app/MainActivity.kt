@@ -266,11 +266,14 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
             return
         }
 
+        val evidenceText = requireNotNull(prepared.evidence.excerpt) {
+            "The capture has no readable text to classify."
+        }
         val classification = runCatching {
             CaptureClassificationFactory.create(
                 intent = selectedIntent,
                 evidenceId = prepared.evidence.id,
-                evidenceText = prepared.evidence.excerpt,
+                evidenceText = evidenceText,
                 sourceUrl = prepared.source.locator,
                 title = titleValue.takeIf(String::isNotBlank)?.let { prepared.source.title }
             )
@@ -282,7 +285,7 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
         val nextSession = if (selectedIntent == CaptureIntent.NOTE) {
             SessionKernel.capture(
                 current = activeSession,
-                text = prepared.evidence.excerpt,
+                text = evidenceText,
                 timestamp = capturedAt,
                 noteId = UUID.randomUUID().toString(),
                 sessionId = UUID.randomUUID().toString()
