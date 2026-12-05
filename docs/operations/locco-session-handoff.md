@@ -444,3 +444,21 @@ No PR #28–#32 merge, signed APK delivery or physical-device acceptance is clai
 4. Perform physical Redmi Note 12 Pro / Android 14 checks: debug preview can be installed separately, but in-place upgrade/data migration must be tested with the accepted release-signed APK and existing app data.
 5. After review, governance and device acceptance, merge the approved stack in dependency order, increment/confirm release version, tag a commit reachable from main and run the protected signed-release workflow.
 
+
+
+## Source audit follow-up — PR #33 (2026-12-05)
+
+A direct read of PR #33 source found that the first workspace pass is materially useful but not yet an inspectable/searchable Library:
+
+- `LoccoTheme` is active at the root; System/Light/Dark is persisted through `LoccoPreferences`. This is source-verified. Process recreation and visual/accessibility acceptance remain NOT RUN.
+- Home shows real recent evidence and a real review queue preview, but the queue query is `readCaptureReviewItems(limit = 100)`; Home displays `reviewItems.size` as a count. The displayed value is capped at 100 and must not be presented as a true total when the queue exceeds the limit.
+- Home evidence cards navigate to the Library root, not to the selected record.
+- Library evidence cards in `TimelineScreen` have no click handler. No evidence detail/inspector route exists.
+- No full-corpus search or explicit filter UI exists yet; the Library is cursor-paged timeline plus Sessions.
+- Activity still uses the existing `ObserverScreen`. Its permission grants, selected-app allowlist, notification-content and visible-UI consent switches, refresh/import and observation detail are preserved and reachable. It remains a long single screen, not a redesigned Activity workspace.
+- Settings is deliberately limited to real controls: theme, encrypted storage availability, observation shortcut and Android app settings. No fake backup/export controls were introduced.
+- `LoccoWorkspaceScreens.kt` uses semantic Material roles and spacing tokens in its new Home/Library/Settings surfaces, but legacy Capture/Review/Timeline/Observer surfaces still contain literal spacing values; full token consistency is not established.
+- The Home/Library/Activity shell, theme and preference wiring build and pass PR #33 exact-head CI, but that is not UX acceptance.
+
+Created [LOC-0034](https://github.com/ysfclc/Locco/issues/34) for the next focused vertical slice: exact evidence detail from Home/Library, full-corpus SQLCipher search with stable pagination, classification history, and correct bounded review-count semantics. No schema or classifier change is required. Keep PR #33 draft until this audit is addressed and independent review is obtained.
+
