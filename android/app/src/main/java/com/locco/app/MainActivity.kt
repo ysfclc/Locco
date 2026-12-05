@@ -827,7 +827,7 @@ private fun ReviewScreen(
 }
 
 @Composable
-private fun TimelineScreen(
+internal fun TimelineScreen(
     entries: List<TimelineEntry>,
     classificationsByEvidenceId: Map<String, StoredCaptureClassification>,
     isLoading: Boolean,
@@ -909,7 +909,7 @@ private fun TimelineScreen(
 
 
 @Composable
-private fun SessionLibraryScreen(
+internal fun SessionLibraryScreen(
     sessions: List<Session>,
     error: String?,
     onOpen: (Session) -> Unit,
