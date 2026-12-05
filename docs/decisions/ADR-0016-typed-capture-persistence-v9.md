@@ -75,14 +75,17 @@ Classification rows and supporting evidence links reject in-place updates. A cor
 - [x] Corrections append revisions without overwriting prior interpretations in automated tests.
 - [x] Android SQLCipher instrumentation verifies encrypted persistence across reopen and populated v8→v9 upgrade.
 - [ ] Independent code/security review.
-- [ ] Compose capture/share integration and user-facing review/correction flows.
+- [x] PR #32 connects the Compose capture/share path to explicit Note, Link and Unclassified intents and adds a provenance-backed Review tab with append-only Note/Link decisions; exact-head CI and independent review remain separate gates.
+- [ ] Broader Home/Library/Activity workspace redesign and full visual/accessibility audit.
 - [ ] Physical Redmi upgrade and real capture behavior.
 
 ## Known gaps
 
 - No automatic semantic classifier is connected.
-- No Compose capture caller currently writes a typed classification.
-- No user-facing review queue or correction editor is connected.
+- PR #32 connects the existing Compose capture/share caller to typed persistence. Shared text defaults to Unclassified; Note and Link require explicit user intent.
+- PR #32 adds a Review tab with evidence/source provenance and append-only explicit Note/Link decisions. Other semantic types still need dedicated validated UI before exposure.
+- No automatic semantic classifier, Offer capture UI or model authority is included.
+- The broader native workspace redesign and full visual/accessibility audit remain pending.
 - The exact APK/version/SHA showing the reported universal-offer behavior remains unknown.
 - The reported behavior is not yet reproduced or proven fixed.
 - Physical-device verification and independent review remain pending.
