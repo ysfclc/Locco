@@ -209,10 +209,10 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
             return
         }
 
+        isSaving = true
         scope.launch {
-            isSaving = true
             val result = withContext(Dispatchers.IO) {
-                runCatching { db.storeCaptureClassification(draft, System.currentTimeMillis()) }
+                runCatching { db.storeCaptureClassification(draft, System.currentTimeMillis(), expectedRevision = item.classification.revision) }
             }
             result.onSuccess {
                 reviewError = null
@@ -296,8 +296,8 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
             return
         }
 
+        isSaving = true
         scope.launch {
-            isSaving = true
             captureError = null
             sessionError = null
             val result = withContext(Dispatchers.IO) {
@@ -674,6 +674,9 @@ private fun ReviewScreen(
                                 color = Color(0xFFE5EAF2),
                                 style = MaterialTheme.typography.bodyMedium
                             )
+                            item.source.locator?.let { locator ->
+                                Text(locator, color = Color(0xFF93A5FF), style = MaterialTheme.typography.labelSmall)
+                            }
                             item.classification.reason?.let {
                                 Text(it, color = Color(0xFFB8C2D3), style = MaterialTheme.typography.bodySmall)
                             }
