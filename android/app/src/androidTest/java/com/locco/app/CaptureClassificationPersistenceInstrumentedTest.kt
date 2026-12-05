@@ -146,6 +146,49 @@ class CaptureClassificationPersistenceInstrumentedTest {
         }
     }
 
+    @Test
+    fun staleReviewDecisionCannotAppendOverANewerRevision() {
+        val source = SourceEntry("stale-review-source", "android_share", null, "Shared content", 300L)
+        val evidence = EvidenceEntry("stale-review-evidence", source.id, "A useful sentence", null, 301L)
+        val unclassified = CaptureClassificationDraft(
+            evidenceId = evidence.id,
+            payload = null,
+            method = null,
+            confidenceBasisPoints = null,
+            reviewState = CaptureReviewState.NEEDS_REVIEW,
+            reason = "No semantic type has been assigned."
+        )
+        val confirmedNote = CaptureClassificationDraft(
+            evidenceId = evidence.id,
+            payload = CapturePayload.Note("A useful sentence"),
+            method = CaptureClassificationMethod.EXPLICIT_USER,
+            confidenceBasisPoints = null,
+            reviewState = CaptureReviewState.CONFIRMED,
+            reason = null
+        )
+        val staleLinkDecision = CaptureClassificationDraft(
+            evidenceId = evidence.id,
+            payload = CapturePayload.Link("https://example.test"),
+            method = CaptureClassificationMethod.EXPLICIT_USER,
+            confidenceBasisPoints = null,
+            reviewState = CaptureReviewState.CONFIRMED,
+            reason = null
+        )
+
+        val db = LoccoDatabase.create(context)
+        try {
+            assertEquals(1, db.storeTypedCaptureWithEvidence(source, evidence, unclassified).revision)
+            assertEquals(2, db.storeCaptureClassification(confirmedNote, 302L).revision)
+            assertThrows(IllegalStateException::class.java) {
+                db.storeCaptureClassification(staleLinkDecision, 303L, expectedRevision = 1)
+            }
+            assertEquals(CapturePayload.Note("A useful sentence"), db.readCaptureClassifications().single().payload)
+            assertEquals(listOf(2, 1), db.readCaptureClassificationHistory(evidence.id).map { it.revision })
+        } finally {
+            db.close()
+        }
+    }
+
     private fun containsBytes(haystack: ByteArray, needle: ByteArray): Boolean {
         if (needle.isEmpty() || needle.size > haystack.size) return false
         return haystack.indices.any { start ->
