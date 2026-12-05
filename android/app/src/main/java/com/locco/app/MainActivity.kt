@@ -497,27 +497,29 @@ private fun CaptureScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("Keep what matters.", color = Color.White, style = MaterialTheme.typography.headlineLarge)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(activeSession?.title ?: "New session on save", color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text("${activeSession?.notes?.size ?: 0} notes in this session", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+        if (intent == CaptureIntent.NOTE) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(activeSession?.title ?: "New session on save", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text("${activeSession?.notes?.size ?: 0} notes in this session", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                }
+                TextButton(onClick = onOpenSessions) { Text("Switch") }
+                TextButton(onClick = onNewSession, enabled = !isSaving) { Text("New") }
             }
-            TextButton(onClick = onOpenSessions) { Text("Switch") }
-            TextButton(onClick = onNewSession, enabled = !isSaving) { Text("New") }
-        }
-        if (activeSession == null) {
-            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF171F2C))) {
-                Text("Save your first note to create a session, or start an empty session with New.",
-                    color = Color.Gray, modifier = Modifier.padding(14.dp), style = MaterialTheme.typography.bodySmall)
-            }
-        } else if (activeSession.notes.isNotEmpty()) {
-            Text("Session notes", color = Color.White, style = MaterialTheme.typography.titleMedium)
-            activeSession.notes.forEach { note ->
-                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF171F2C))) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(note.text, color = Color(0xFFE5EAF2), style = MaterialTheme.typography.bodyMedium)
-                        Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(note.time)),
-                            color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+            if (activeSession == null) {
+                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF171F2C))) {
+                    Text("Save your first note to create a session, or start an empty session with New.",
+                        color = Color.Gray, modifier = Modifier.padding(14.dp), style = MaterialTheme.typography.bodySmall)
+                }
+            } else if (activeSession.notes.isNotEmpty()) {
+                Text("Session notes", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                activeSession.notes.forEach { note ->
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF171F2C))) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(note.text, color = Color(0xFFE5EAF2), style = MaterialTheme.typography.bodyMedium)
+                            Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(note.time)),
+                                color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+                        }
                     }
                 }
             }
