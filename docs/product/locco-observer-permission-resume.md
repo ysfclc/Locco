@@ -50,3 +50,5 @@ Implementation note: the current host is `MainActivity : ComponentActivity`, so 
 ## Traceability
 
 Implementation is tracked by [LOC-0038 / issue #38](https://github.com/ysfclc/Locco/issues/38) and [PR #39](https://github.com/ysfclc/Locco/pull/39). The PR remains draft until exact-head automated checks, independent review and manual acceptance are complete.
+
+The baseline application identity and signing statement are recorded in the PR evidence against the exact parent build configuration; the preview suffix/version is a candidate-only change.
