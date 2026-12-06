@@ -5,6 +5,8 @@ import android.database.Cursor
 import net.zetetic.database.sqlcipher.SQLiteDatabase
 import net.zetetic.database.sqlcipher.SQLiteOpenHelper
 import org.json.JSONArray
+import java.util.Locale
+import java.util.UUID
 
 /**
  * SQLCipher storage adapter for the Rust-owned Locco kernel schema.
@@ -113,11 +115,24 @@ internal class LoccoDatabase private constructor(
     }
 
     /** Atomically append a session note and attach its source, evidence and provenance link. */
-    fun storeSessionNoteWithEvidence(session: Session, note: Note, source: SourceEntry, evidence: EvidenceEntry) {
+    fun storeSessionNoteWithEvidence(
+        session: Session,
+        note: Note,
+        source: SourceEntry,
+        evidence: EvidenceEntry,
+        classification: CaptureClassificationDraft? = null
+    ) {
         require(session.notes.any { it == note }) { "The note must belong to the supplied session" }
         require(evidence.sourceId == source.id) { "Evidence must reference the supplied source" }
         require(note.text.isNotBlank()) { "Session note cannot be blank" }
         require(evidence.excerpt == note.text) { "Session note must match its linked evidence excerpt" }
+        classification?.let {
+            require(it.evidenceId == evidence.id) { "Classification must reference the stored evidence" }
+            val payload = it.payload as? CapturePayload.Note
+                ?: error("A session note can only be persisted with a typed Note classification")
+            require(payload.body == note.text) { "Typed note payload must round-trip the session note content" }
+            it.validateWithRust()
+        }
         val db = writableDatabase
         db.beginTransaction()
         try {
@@ -135,11 +150,282 @@ internal class LoccoDatabase private constructor(
                 arrayOf(evidence.id, evidence.sourceId, evidence.excerpt, evidence.contentHash, evidence.capturedAt))
             db.execSQL("INSERT INTO note_sources(note_id,source_id,excerpt,attached_at) VALUES(?,?,NULL,?)",
                 arrayOf(note.id, source.id, evidence.capturedAt))
+            classification?.let {
+                storeClassificationWithinTransaction(db, it, evidence.capturedAt)
+            }
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
         }
     }
+    /**
+     * Atomically persists source, immutable evidence and a Rust-validated typed interpretation.
+     * A failed classification or supporting-evidence foreign key rolls back the entire capture.
+     */
+    fun storeTypedCaptureWithEvidence(
+        source: SourceEntry,
+        evidence: EvidenceEntry,
+        classification: CaptureClassificationDraft
+    ): StoredCaptureClassification {
+        require(evidence.sourceId == source.id) { "Evidence must reference the supplied source" }
+        require(classification.evidenceId == evidence.id) { "Classification must reference the supplied evidence" }
+        classification.validateWithRust()
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.execSQL(
+                "INSERT INTO sources(id,kind,uri,title,captured_at) VALUES(?,?,?,?,?)",
+                arrayOf(source.id, source.kind, source.locator, source.title, source.capturedAt)
+            )
+            db.execSQL(
+                "INSERT INTO evidence(id,source_id,excerpt,content_hash,captured_at) VALUES(?,?,?,?,?)",
+                arrayOf(evidence.id, evidence.sourceId, evidence.excerpt, evidence.contentHash, evidence.capturedAt)
+            )
+            val stored = storeClassificationWithinTransaction(db, classification, evidence.capturedAt)
+            db.setTransactionSuccessful()
+            return stored
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    /** Append a new interpretation revision for existing evidence; never updates prior history. */
+    fun storeCaptureClassification(
+        classification: CaptureClassificationDraft,
+        createdAt: Long,
+        expectedRevision: Int? = null
+    ): StoredCaptureClassification {
+        require(createdAt >= 0L) { "Classification timestamp must be non-negative" }
+        expectedRevision?.let { require(it > 0) { "Expected classification revision must be positive" } }
+        classification.validateWithRust()
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            expectedRevision?.let { expected ->
+                val latestRevision = db.rawQuery(
+                    "SELECT COALESCE(MAX(revision),0) FROM capture_classifications WHERE evidence_id=?",
+                    arrayOf(classification.evidenceId)
+                ).use { cursor ->
+                    check(cursor.moveToFirst())
+                    cursor.getInt(0)
+                }
+                check(latestRevision == expected) {
+                    "This review item has changed. Refresh the queue before deciding."
+                }
+            }
+            val stored = storeClassificationWithinTransaction(db, classification, createdAt)
+            db.setTransactionSuccessful()
+            return stored
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    private fun storeClassificationWithinTransaction(
+        db: SQLiteDatabase,
+        classification: CaptureClassificationDraft,
+        createdAt: Long
+    ): StoredCaptureClassification {
+        require(createdAt >= 0L) { "Classification timestamp must be non-negative" }
+        val revision = db.rawQuery(
+            "SELECT COALESCE(MAX(revision),0)+1 FROM capture_classifications WHERE evidence_id=?",
+            arrayOf(classification.evidenceId)
+        ).use { cursor ->
+            check(cursor.moveToFirst())
+            cursor.getInt(0)
+        }
+        val stored = classification.toStored(
+            id = UUID.randomUUID().toString(),
+            revision = revision,
+            createdAt = createdAt
+        )
+        val payloadBytes = stored.payloadJson?.toByteArray(Charsets.UTF_8)
+        require(payloadBytes == null || payloadBytes.size <= 65_536) {
+            "Typed capture payload exceeds the 64 KiB storage limit"
+        }
+        db.execSQL(
+            "INSERT INTO capture_classifications(" +
+                "id,evidence_id,revision,schema_version,target_kind,payload_json,method," +
+                "confidence_basis_points,review_state,reason,created_at" +
+                ") VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+            arrayOf(
+                stored.id, stored.evidenceId, stored.revision, stored.schemaVersion,
+                stored.targetKind, stored.payloadJson, stored.method, stored.confidenceBasisPoints,
+                stored.reviewState.wireValue, stored.reason, stored.createdAt
+            )
+        )
+        stored.supportingEvidenceIds.forEach { supportingEvidenceId ->
+            db.execSQL(
+                "INSERT INTO capture_classification_evidence(classification_id,evidence_id,relation_kind) " +
+                    "VALUES(?,?,?)",
+                arrayOf(stored.id, supportingEvidenceId, "supporting")
+            )
+        }
+        return stored
+    }
+
+    /** Returns the latest interpretation per evidence item by default; history is opt-in. */
+    fun readCaptureClassifications(
+        limit: Int = 100,
+        reviewState: CaptureReviewState? = null,
+        includeHistory: Boolean = false,
+        evidenceId: String? = null
+    ): List<StoredCaptureClassification> {
+        val predicates = mutableListOf<String>()
+        val arguments = mutableListOf<String>()
+        if (!includeHistory) {
+            predicates += "c.revision=(SELECT MAX(latest.revision) FROM capture_classifications latest WHERE latest.evidence_id=c.evidence_id)"
+        }
+        reviewState?.let {
+            predicates += "c.review_state=?"
+            arguments += it.wireValue
+        }
+        evidenceId?.let {
+            require(it.isNotBlank()) { "Evidence ID is required" }
+            predicates += "c.evidence_id=?"
+            arguments += it
+        }
+        val where = if (predicates.isEmpty()) "" else "WHERE " + predicates.joinToString(" AND ")
+        val order = if (includeHistory && evidenceId != null) "c.revision DESC,c.id ASC" else "c.created_at DESC,c.id ASC"
+        arguments += limit.coerceIn(1, 500).toString()
+        val result = mutableListOf<StoredCaptureClassification>()
+        readableDatabase.rawQuery(
+            "SELECT c.id,c.evidence_id,c.revision,c.schema_version,c.target_kind,c.payload_json," +
+                "c.method,c.confidence_basis_points,c.review_state,c.reason,c.created_at " +
+                "FROM capture_classifications c $where ORDER BY $order LIMIT ?",
+            arguments.toTypedArray()
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                result += readCaptureClassification(cursor)
+            }
+        }
+        return result
+    }
+
+    fun readCaptureClassificationHistory(
+        evidenceId: String,
+        limit: Int = 100
+    ): List<StoredCaptureClassification> =
+        readCaptureClassifications(limit = limit, includeHistory = true, evidenceId = evidenceId)
+
+    fun readCaptureReviewQueue(limit: Int = 100): List<StoredCaptureClassification> =
+        readCaptureClassifications(limit = limit, reviewState = CaptureReviewState.NEEDS_REVIEW)
+
+    /** Read the latest semantic interpretation for a bounded set of timeline evidence IDs. */
+    fun readCaptureClassificationsForEvidence(evidenceIds: List<String>): Map<String, StoredCaptureClassification> {
+        val ids = evidenceIds.distinct()
+        require(ids.size <= 500) { "A classification lookup is limited to 500 evidence IDs" }
+        if (ids.isEmpty()) return emptyMap()
+        require(ids.all(String::isNotBlank)) { "Evidence IDs must not be blank" }
+        val placeholders = ids.joinToString(",") { "?" }
+        val result = linkedMapOf<String, StoredCaptureClassification>()
+        readableDatabase.rawQuery(
+            "SELECT c.id,c.evidence_id,c.revision,c.schema_version,c.target_kind,c.payload_json," +
+                "c.method,c.confidence_basis_points,c.review_state,c.reason,c.created_at " +
+                "FROM capture_classifications c WHERE c.evidence_id IN ($placeholders) AND " +
+                "c.revision=(SELECT MAX(latest.revision) FROM capture_classifications latest " +
+                "WHERE latest.evidence_id=c.evidence_id) ORDER BY c.evidence_id ASC",
+            ids.toTypedArray()
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val classification = readCaptureClassification(cursor)
+                result[classification.evidenceId] = classification
+            }
+        }
+        return result
+    }
+
+    /** Latest review-needed interpretations joined to their original evidence and source. */
+    fun readCaptureReviewItems(limit: Int = 100): List<CaptureReviewItem> {
+        val result = mutableListOf<CaptureReviewItem>()
+        readableDatabase.rawQuery(
+            "SELECT c.id,c.evidence_id,c.revision,c.schema_version,c.target_kind,c.payload_json," +
+                "c.method,c.confidence_basis_points,c.review_state,c.reason,c.created_at," +
+                "e.source_id,e.excerpt,e.content_hash,e.captured_at,s.kind,s.uri,s.title,s.captured_at " +
+                "FROM capture_classifications c " +
+                "JOIN evidence e ON e.id=c.evidence_id " +
+                "JOIN sources s ON s.id=e.source_id " +
+                "WHERE c.review_state='needs_review' AND " +
+                "c.revision=(SELECT MAX(latest.revision) FROM capture_classifications latest " +
+                "WHERE latest.evidence_id=c.evidence_id) " +
+                "ORDER BY c.created_at DESC,c.id ASC LIMIT ?",
+            arrayOf(limit.coerceIn(1, 500).toString())
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val classification = readCaptureClassification(cursor)
+                val sourceId = cursor.getString(11)
+                val evidence = EvidenceEntry(
+                    id = cursor.getString(1),
+                    sourceId = sourceId,
+                    excerpt = if (cursor.isNull(12)) null else cursor.getString(12),
+                    contentHash = if (cursor.isNull(13)) null else cursor.getString(13),
+                    capturedAt = cursor.getLong(14)
+                )
+                val source = SourceEntry(
+                    id = sourceId,
+                    kind = cursor.getString(15),
+                    locator = if (cursor.isNull(16)) null else cursor.getString(16),
+                    title = if (cursor.isNull(17)) null else cursor.getString(17),
+                    capturedAt = cursor.getLong(18)
+                )
+                result += CaptureReviewItem(classification, evidence, source)
+            }
+        }
+        return result
+    }
+
+    private fun readCaptureClassification(cursor: Cursor): StoredCaptureClassification {
+        val id = cursor.getString(0)
+        val evidenceId = cursor.getString(1)
+        val revision = cursor.getInt(2)
+        val schemaVersion = cursor.getInt(3)
+        check(schemaVersion == 1) { "Unsupported stored capture schema version: $schemaVersion" }
+        val targetKind = if (cursor.isNull(4)) null else cursor.getString(4)
+        val payloadJson = if (cursor.isNull(5)) null else cursor.getString(5)
+        val method = if (cursor.isNull(6)) null else cursor.getString(6)
+        val confidence = if (cursor.isNull(7)) null else cursor.getInt(7)
+        val reviewState = when (cursor.getString(8)) {
+            "needs_review" -> CaptureReviewState.NEEDS_REVIEW
+            "confirmed" -> CaptureReviewState.CONFIRMED
+            "rejected" -> CaptureReviewState.REJECTED
+            else -> error("Unknown stored capture review state")
+        }
+        val reason = if (cursor.isNull(9)) null else cursor.getString(9)
+        val createdAt = cursor.getLong(10)
+        val payload = CapturePayload.fromStored(targetKind, payloadJson, evidenceId)
+        val classificationMethod = when (method) {
+            null -> null
+            "explicit_user" -> CaptureClassificationMethod.EXPLICIT_USER
+            "deterministic_rule" -> CaptureClassificationMethod.DETERMINISTIC_RULE
+            "structured_source" -> CaptureClassificationMethod.STRUCTURED_SOURCE
+            "model_suggestion" -> CaptureClassificationMethod.MODEL_SUGGESTION
+            else -> error("Unknown stored capture classification method")
+        }
+        val supportingEvidenceIds = mutableListOf<String>()
+        readableDatabase.rawQuery(
+            "SELECT evidence_id FROM capture_classification_evidence WHERE classification_id=? ORDER BY evidence_id ASC",
+            arrayOf(id)
+        ).use { links ->
+            while (links.moveToNext()) supportingEvidenceIds += links.getString(0)
+        }
+        val payloadSupportingIds = payload?.supportingEvidenceIds.orEmpty()
+        check(
+            supportingEvidenceIds.size == payloadSupportingIds.size &&
+                supportingEvidenceIds.toSet() == payloadSupportingIds.toSet()
+        ) { "Stored supporting-evidence links do not match the typed payload" }
+
+        val draft = CaptureClassificationDraft(
+            evidenceId = evidenceId,
+            payload = payload,
+            method = classificationMethod,
+            confidenceBasisPoints = confidence,
+            reviewState = reviewState,
+            reason = reason
+        )
+        draft.validateWithRust()
+        return draft.toStored(id, revision, createdAt)
+    }
+
     /** Stores a bounded, user-authorized notification excerpt and its explicit redaction record. */
     fun recordNotificationObservation(
         id: String,
@@ -379,21 +665,61 @@ internal class LoccoDatabase private constructor(
         }
         return result
     }
+    /** Read one immutable evidence record with its provenance by stable ID. */
+    fun readEvidenceById(evidenceId: String): TimelineEntry? {
+        require(evidenceId.isNotBlank()) { "Evidence ID is required" }
+        val sql = "SELECT e.id,e.source_id,e.excerpt,e.content_hash,e.captured_at," +
+            "s.kind,s.uri,s.title,s.captured_at FROM evidence e " +
+            "INNER JOIN sources s ON s.id=e.source_id WHERE e.id=? LIMIT 1"
+        return readableDatabase.rawQuery(sql, arrayOf(evidenceId)).use { rows ->
+            if (!rows.moveToFirst()) null else TimelineEntry(
+                evidence = EvidenceEntry(
+                    id = rows.getString(0), sourceId = rows.getString(1),
+                    excerpt = if (rows.isNull(2)) null else rows.getString(2),
+                    contentHash = if (rows.isNull(3)) null else rows.getString(3),
+                    capturedAt = rows.getLong(4)
+                ),
+                source = SourceEntry(
+                    id = rows.getString(1), kind = rows.getString(5),
+                    locator = if (rows.isNull(6)) null else rows.getString(6),
+                    title = if (rows.isNull(7)) null else rows.getString(7),
+                    capturedAt = rows.getLong(8)
+                )
+            )
+        }
+    }
+
     /** Read the global evidence stream in stable descending-time/ascending-ID order. */
-    fun readTimelinePage(limit: Int = 100, cursor: TimelineCursor? = null): TimelinePage {
+    fun readTimelinePage(limit: Int = 100, cursor: TimelineCursor? = null, query: String? = null): TimelinePage {
+        require(query == null || query.length <= 256) { "Search query is limited to 256 characters" }
+        val normalizedQuery = query?.trim()?.takeIf(String::isNotEmpty)?.lowercase(Locale.ROOT)
         val pageLimit = limit.coerceIn(1, 500)
         val result = mutableListOf<TimelineEntry>()
         val sql = buildString {
             append("SELECT e.id,e.source_id,e.excerpt,e.content_hash,e.captured_at,")
             append("s.kind,s.uri,s.title,s.captured_at ")
             append("FROM evidence e INNER JOIN sources s ON s.id=e.source_id ")
-            if (cursor != null) append("WHERE (e.captured_at < ? OR (e.captured_at = ? AND e.id > ?)) ")
+            if (normalizedQuery != null) {
+                append("WHERE (instr(LOWER(COALESCE(e.excerpt,'')),?) > 0 ")
+                append("OR instr(LOWER(COALESCE(s.title,'')),?) > 0 ")
+                append("OR instr(LOWER(COALESCE(s.uri,'')),?) > 0 ")
+                append("OR instr(LOWER(s.kind),?) > 0) ")
+            }
+            if (cursor != null) {
+                append(if (normalizedQuery == null) "WHERE " else "AND ")
+                append("(e.captured_at < ? OR (e.captured_at = ? AND e.id > ?)) ")
+            }
             append("ORDER BY e.captured_at DESC,e.id ASC LIMIT ?")
         }
-        val args = if (cursor == null) arrayOf((pageLimit + 1).toString()) else arrayOf(
-            cursor.capturedAt.toString(), cursor.capturedAt.toString(), cursor.evidenceId,
-            (pageLimit + 1).toString()
-        )
+        val args = buildList {
+            normalizedQuery?.let { value -> repeat(4) { add(value) } }
+            cursor?.let {
+                add(it.capturedAt.toString())
+                add(it.capturedAt.toString())
+                add(it.evidenceId)
+            }
+            add((pageLimit + 1).toString())
+        }.toTypedArray()
         readableDatabase.rawQuery(sql, args).use { rows ->
             while (rows.moveToNext()) {
                 result += TimelineEntry(
