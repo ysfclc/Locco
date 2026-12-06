@@ -1,7 +1,7 @@
 # Locco — durable session handoff and execution queue
 
 **Document status:** working handoff; update this file whenever a milestone, branch, PR, verification result or blocker changes.  
-**Last reconciled:** 2026-12-05  
+**Last reconciled:** 2026-12-06  
 **Canonical product definition:** [locco-product-contract.md](../product/locco-product-contract.md)  
 **Roadmap:** [roadmap.md](../product/roadmap.md)  
 **Feedback register:** [feedback-register.md](../product/feedback-register.md)
@@ -554,3 +554,41 @@ All required CI workflows completed successfully on final SHA \`80774b66ad86b014
 ### Next session
 
 Install 0.3.3 beside the existing previews without uninstalling them. Exercise Library scrolling, open an evidence record, return and verify the same item/offset. Change search while scrolled down and verify the viewport resets to the top. Exercise empty, no-match, loading and database-error states. Keep prior local app data intact; record screenshots and exact errors. Continue to treat physical-device acceptance and independent review as open gates.
+
+
+## Update — LOC-0038 Activity permission reconciliation (2026-12-06)
+
+### Implementation
+
+- [LOC-0038 / issue #38](https://github.com/ysfclc/Locco/issues/38) records the stale permission-state bug: Activity initialized Android permission grants and local consent preferences once, so returning from Android Settings could leave the screen displaying stale state.
+- [PR #39](https://github.com/ysfclc/Locco/pull/39) is open, draft and unmerged. Branch: `fix/locco-observer-permission-resume-v1`.
+- PR #39 is stacked on PR #37's exact head `80774b66ad86b0149f46c237245ff15e1244a590`.
+- Final PR #39 head: `85f3818fcb032edfe1e6576b671bff9a03b5d592`.
+- `ObserverScreen` now registers a `LifecycleEventObserver` with `DisposableEffect`; on `ON_RESUME` it re-reads UsageStats, NotificationListener and Accessibility system grants, plus the two independent Locco content-consent preferences.
+- The observer is removed when the composable leaves composition.
+- Resume reconciliation does not open SQLCipher, import UsageEvents or write observation history. The explicit Refresh action remains responsible for importing UsageEvents and reloading history.
+- No database schema, evidence, observation, classification, permission declaration, allowlist or capture adapter changes.
+- Preview identity advanced to package `com.locco.app.debug.preview034`, versionCode `7`, versionName `0.3.4-observer-resume`. Release application ID remains `com.locco.app`.
+
+### Verification and artifact
+
+All required automated workflows completed successfully on exact final PR #39 head `85f3818fcb032edfe1e6576b671bff9a03b5d592`:
+
+- Android debug APK workflow `47636280188`: PASS — Rust native build, Gradle configuration, APK assembly/upload, Android unit tests and emulator instrumentation.
+- Emulator instrumentation: PASS — 40 tests, 0 skipped, 0 failed.
+- Security/policy workflow `47636280210`: PASS — dependency policy, Rust dependency audit, hostile ZIP tests, passive observation contract, actionlint, foundation structure and secret scan.
+- Change-governance workflow `47636280173`: PASS.
+- Artifact `locco-debug-apk`, ID `15982610391`.
+- APK SHA-256: `bd960072270409f10dd96c3890eaf0c688e4de72e1260fc00e79af8747bae658`.
+- Direct binary manifest inspection: package `com.locco.app.debug.preview034`, versionCode `7`, versionName `0.3.4-observer-resume`.
+- DEX inspection confirms `LifecycleEventObserver` and `ON_RESUME`; native libraries for arm64-v8a, armeabi-v7a and x86_64 are present.
+- APK was extracted and verified at `/mnt/data/Locco-0.3.4-observer-resume-preview.apk` in the execution environment.
+
+### Acceptance boundary and next steps
+
+- Manual Android Settings round trips are NOT RUN.
+- Physical Redmi Note 12 Pro 5G / Android 14 acceptance is NOT RUN.
+- No independent review, merge, release-signed APK or release acceptance is claimed.
+- PR #39 remains draft. Keep it stacked on #37 and do not merge until the dependent stack is reviewed and accepted.
+- The next broader product task is a source/history-oriented Activity UX audit and redesign. Audit current code and consent semantics first; preserve existing observer controls and evidence details. Do not treat this small lifecycle fix as completion of the Activity redesign.
+- The universal “Offer” classification issue remains UNVERIFIED until reproduced against a specific installed build and sample.
