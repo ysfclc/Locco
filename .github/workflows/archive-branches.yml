@@ -23,8 +23,8 @@ jobs:
           fetch-depth: 0
       - name: Validate and run the archive/prune script
         env:
-          GH_TOKEN: \${{ github.token }}
-          GH_REPO: \${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         shell: bash
         run: |
           bash -n scripts/archive-and-prune-branches.sh
