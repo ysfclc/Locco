@@ -23,8 +23,8 @@ command -v unzip >/dev/null || { echo "unzip is required." >&2; exit 2; }
 command -v cmp >/dev/null || { echo "cmp is required." >&2; exit 2; }
 
 BADGING="$("$AAPT" dump badging "$APK")"
-grep -Eq "package: name='com\.locco\.app\.debug' versionCode='5' versionName='0\.3\.7'" <<<"$BADGING" || {
-  echo "Unexpected package/version identity; expected com.locco.app.debug, code 5, version 0.3.7." >&2
+grep -Eq "package: name='com\.locco\.app\.debug' versionCode='6' versionName='0\.3\.8'" <<<"$BADGING" || {
+  echo "Unexpected package/version identity; expected com.locco.app.debug, code 6, version 0.3.8." >&2
   printf '%s\n' "$BADGING" >&2
   exit 3
 }
