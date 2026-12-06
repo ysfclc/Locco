@@ -28,7 +28,7 @@ internal data class ObservationAdapterHealth(
 ) {
     fun connectionEvent(): AdapterConnectionEvent = when {
         lastConnectedAt == null && lastDisconnectedAt == null -> AdapterConnectionEvent.NEVER_REPORTED
-        lastDisconnectedAt != null && (lastConnectedAt == null || lastDisconnectedAt > lastConnectedAt) ->
+        lastDisconnectedAt != null && (lastConnectedAt == null || lastDisconnectedAt >= lastConnectedAt) ->
             AdapterConnectionEvent.DISCONNECTED
         else -> AdapterConnectionEvent.CONNECTED
     }
