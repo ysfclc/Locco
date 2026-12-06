@@ -49,12 +49,12 @@
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
-            <data android:mimeType="text/markdown" />
-            <data android:mimeType="text/csv" />
-            <data android:mimeType="text/tab-separated-values" />
-            <data android:mimeType="application/json" />
-            <data android:mimeType="application/xml" />
-            <data android:mimeType="text/xml" />
+                <data android:mimeType="text/markdown" />
+                <data android:mimeType="text/csv" />
+                <data android:mimeType="text/tab-separated-values" />
+                <data android:mimeType="application/json" />
+                <data android:mimeType="application/xml" />
+                <data android:mimeType="text/xml" />
             </intent-filter>
         </activity>
     </application>

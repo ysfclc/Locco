@@ -59,7 +59,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        incomingCapture = parseSharedText(intent)
+        incomingCapture = parseSharedIntent(intent)
     }
 
     private fun parseSharedIntent(intent: Intent?): SharedCapture? {
