@@ -46,3 +46,7 @@ Manual:
 The isolated debug preview is advanced to `com.locco.app.debug.preview034`, versionCode `7`, versionName `0.3.4-observer-resume`. The release application ID remains `com.locco.app`. This preview is not an in-place release update and uses separate app-local storage.
 
 Implementation note: the current host is `MainActivity : ComponentActivity`, so the `LocalContext` host Activity is a `LifecycleOwner`; the observer is registered only for that owner and safely removed on disposal. If a future host is not a `LifecycleOwner`, no lifecycle observer is attached and that host must provide an explicit lifecycle integration.
+
+## Traceability
+
+Implementation is tracked by [LOC-0038 / issue #38](https://github.com/ysfclc/Locco/issues/38) and [PR #39](https://github.com/ysfclc/Locco/pull/39). The PR remains draft until exact-head automated checks, independent review and manual acceptance are complete.
