@@ -629,3 +629,44 @@ All required automated workflows completed successfully for PR #41 source head `
 - PR #41 remains draft and stacked on #39. Keep it unmerged until the dependent stack is reviewed and accepted.
 - Next broader work should inspect the observation event model and source-health feedback for truthful coverage/status, not invent live streaming or inferred app actions.
 - The universal “Offer” classification issue remains UNVERIFIED until reproduced against a specific installed build and sample.
+
+
+## Update — LOC-0042 truthful observation source health (2026-12-06)
+
+### Audit and implementation
+
+- [LOC-0042 / issue #42](https://github.com/ysfclc/Locco/issues/42) records the source-health audit: NotificationListener and Accessibility database-write failures were swallowed, and Activity showed Android grants/consent without evidence of adapter lifecycle or successful persistence.
+- [PR #43](https://github.com/ysfclc/Locco/pull/43) is open, draft and unmerged. Branch: `feature/locco-observation-source-health-v1`.
+- PR #43 is stacked on PR #41's exact head `7a5e9fcc6c2bbaedc92acb2e22dd8bde9af71646`.
+- Final source head: `5020aa54794ea7e4fc623a17a427d20e2fd69e6d`.
+- Adds `ObservationSourceHealth`, a dedicated local preference store containing only numeric timestamps and fixed adapter keys.
+- NotificationListener and Accessibility record connection/disconnection lifecycle events, accepted callbacks, successful writes and generic storage-write failures. The UI shows the last lifecycle event, not a claim of current connectivity.
+- Raw exception messages, package names, event IDs, hashes, notification content and screen text are not stored in health preferences.
+- A storage failure remains visible until a later successful write.
+- UsageStats remains explicit-refresh only. The Activity metric is now labelled Transitions and explains that the number is transitions submitted to the deduplicating store, not guaranteed new rows.
+- Adds pure unit tests and Android instrumentation tests for lifecycle interpretation, storage warning resolution and content-free preference values.
+- No SQLCipher schema, observation, consent preference, selected-app allowlist, Android permission, adapter scope, release application ID or signing change.
+
+### Verification and artifact
+
+All required automated workflows completed successfully for PR #43 source head `5020aa54794ea7e4fc623a17a427d20e2fd69e6d`:
+
+- Android debug APK workflow `47661085461`: PASS — Rust native build, Gradle configuration, APK assembly/upload, Android unit tests and emulator instrumentation.
+- Emulator instrumentation: PASS — 42 tests, 0 skipped, 0 failed.
+- Security/policy workflow `47661085318`: PASS — dependency policy, Rust dependency audit, hostile ZIP validator tests, passive UI observation contract, actionlint, workflow validation, foundation structure and secret scan.
+- Change-governance workflows `47661085348` and final body refresh `47661105244`: PASS.
+- Artifact `locco-debug-apk`, ID `15992821120`.
+- APK SHA-256: `e06cf2e5c35e35aa9e543a73499b9dd781e6dea147af8e23c4ffa33c1be664a1`.
+- Direct binary manifest inspection: package `com.locco.app.debug.preview036`, versionCode `9`, versionName `0.3.6-source-health`.
+- DEX inspection confirms adapter health UI strings and `locco_observer_health_v1`; native libraries for arm64-v8a, armeabi-v7a and x86_64 are present.
+- APK extracted and verified at `/mnt/data/Locco-0.3.6-source-health-preview.apk` in the execution environment.
+
+### Acceptance boundary and next steps
+
+- Manual service lifecycle callbacks and storage failure recovery are NOT RUN on physical Android hardware.
+- Physical Redmi Note 12 Pro 5G / Android 14 acceptance is NOT RUN.
+- Health timestamps describe operational history only; they do not prove current connectivity or guarantee future event delivery.
+- No independent review, merge, release-signed APK or release acceptance is claimed.
+- PR #43 remains draft and stacked on #41. Keep it unmerged until the dependent stack is reviewed and accepted.
+- Next broader work should make observation history source-aware and inspectable, with trustworthy filtering and coverage explanations; do not imply continuous monitoring or infer user actions from missing signals.
+- The universal “Offer” classification issue remains UNVERIFIED until reproduced against a specific installed build and sample.
