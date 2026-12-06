@@ -5,6 +5,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -189,6 +190,94 @@ class CaptureClassificationPersistenceInstrumentedTest {
         } finally {
             db.close()
         }
+    }
+
+
+    @Test
+    fun evidenceDetailReadsByStableIdAndKeepsAppendOnlyHistoryOrderedByRevision() {
+        val db = LoccoDatabase.create(context)
+        try {
+            val source = SourceEntry("detail-source", "android_share", null, "Evidence detail", 400L)
+            val evidence = EvidenceEntry("detail-evidence", source.id, null, "sha256:detail-hash", 401L)
+            val unclassified = CaptureClassificationDraft(
+                evidenceId = evidence.id, payload = null, method = null,
+                confidenceBasisPoints = null, reviewState = CaptureReviewState.NEEDS_REVIEW,
+                reason = "The original excerpt is unavailable."
+            )
+            db.storeTypedCaptureWithEvidence(source, evidence, unclassified)
+            val confirmed = CaptureClassificationDraft(
+                evidenceId = evidence.id, payload = CapturePayload.Note("User-confirmed note"),
+                method = CaptureClassificationMethod.EXPLICIT_USER,
+                confidenceBasisPoints = null, reviewState = CaptureReviewState.CONFIRMED, reason = null
+            )
+            db.storeCaptureClassification(confirmed, 402L)
+            val detail = db.readEvidenceById(evidence.id)
+            assertEquals(evidence, detail?.evidence)
+            assertEquals(source, detail?.source)
+            assertNull(db.readEvidenceById("missing-evidence-id"))
+            val history = db.readCaptureClassificationHistory(evidence.id)
+            assertEquals(listOf(2, 1), history.map { it.revision })
+            assertEquals(CaptureReviewState.CONFIRMED, history.first().reviewState)
+            assertEquals(CaptureReviewState.NEEDS_REVIEW, history.last().reviewState)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun corpusSearchMatchesAllFieldsAndPaginatesOutsideTheInitiallyLoadedPage() {
+        val db = LoccoDatabase.create(context)
+        try {
+            storeSearchEvidence(db, "match-excerpt", 10L, excerpt = "needle in the original body")
+            storeSearchEvidence(db, "match-title", 11L, title = "Needle source title")
+            storeSearchEvidence(db, "match-locator", 12L, locator = "https://example.test/needle-path")
+            storeSearchEvidence(db, "match-kind", 13L, kind = "needle_source")
+            repeat(5) { index ->
+                storeSearchEvidence(db, "match-page-$index", 20L + index, excerpt = "needle archive item $index")
+            }
+            repeat(8) { index ->
+                storeSearchEvidence(db, "newer-unrelated-$index", 100L + index, excerpt = "unrelated recent item")
+            }
+            val initialPage = db.readTimelinePage(limit = 4)
+            assertTrue(initialPage.entries.none { it.evidence.id.startsWith("match-") })
+            val allMatches = mutableListOf<TimelineEntry>()
+            var page = db.readTimelinePage(limit = 3, query = "NEEDLE")
+            allMatches.addAll(page.entries)
+            while (page.nextCursor != null) {
+                page = db.readTimelinePage(limit = 3, cursor = page.nextCursor, query = "needle")
+                allMatches.addAll(page.entries)
+            }
+            assertEquals(9, allMatches.size)
+            assertEquals(9, allMatches.map { it.evidence.id }.distinct().size)
+            assertTrue(allMatches.any { it.evidence.id == "match-excerpt" })
+            assertTrue(allMatches.any { it.evidence.id == "match-title" })
+            assertTrue(allMatches.any { it.evidence.id == "match-locator" })
+            assertTrue(allMatches.any { it.evidence.id == "match-kind" })
+        } finally {
+            db.close()
+        }
+    }
+
+    private fun storeSearchEvidence(
+        db: LoccoDatabase,
+        id: String,
+        capturedAt: Long,
+        kind: String = "manual_text",
+        locator: String? = null,
+        title: String? = null,
+        excerpt: String? = "ordinary body"
+    ) {
+        val source = SourceEntry("$id-source", kind, locator, title, capturedAt)
+        val evidence = EvidenceEntry(id, source.id, excerpt, if (excerpt == null) "sha256:$id" else null, capturedAt)
+        db.storeTypedCaptureWithEvidence(
+            source,
+            evidence,
+            CaptureClassificationDraft(
+                evidenceId = evidence.id, payload = null, method = null,
+                confidenceBasisPoints = null, reviewState = CaptureReviewState.NEEDS_REVIEW,
+                reason = "Stored without a semantic type."
+            )
+        )
     }
 
     private fun containsBytes(haystack: ByteArray, needle: ByteArray): Boolean {
