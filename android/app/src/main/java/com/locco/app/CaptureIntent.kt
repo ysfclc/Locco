@@ -5,6 +5,7 @@ internal enum class CaptureIntent {
     NOTE,
     LINK,
     MESSAGE,
+    DOCUMENT,
     UNCLASSIFIED
 }
 
@@ -16,7 +17,10 @@ internal object CaptureClassificationFactory {
         evidenceText: String,
         sourceUrl: String?,
         title: String?,
-        sender: String? = null
+        sender: String? = null,
+        documentFileName: String? = null,
+        documentMimeType: String? = null,
+        documentContentHash: String? = null
     ): CaptureClassificationDraft {
         val normalizedTitle = title?.trim()?.takeIf(String::isNotEmpty)
         return when (intent) {
@@ -54,6 +58,22 @@ internal object CaptureClassificationFactory {
                 reviewState = CaptureReviewState.CONFIRMED,
                 reason = null
             )
+            CaptureIntent.DOCUMENT -> {
+                val fileName = documentFileName?.takeIf(String::isNotBlank)
+                    ?: throw IllegalArgumentException("The shared document filename is unavailable.")
+                val mimeType = documentMimeType?.takeIf(String::isNotBlank)
+                    ?: throw IllegalArgumentException("The shared document MIME type is unavailable.")
+                val contentHash = documentContentHash?.takeIf(String::isNotBlank)
+                    ?: throw IllegalArgumentException("The shared document fingerprint is unavailable.")
+                CaptureClassificationDraft(
+                    evidenceId = evidenceId,
+                    payload = CapturePayload.Document(fileName, mimeType, contentHash, evidenceText),
+                    method = CaptureClassificationMethod.EXPLICIT_USER,
+                    confidenceBasisPoints = null,
+                    reviewState = CaptureReviewState.CONFIRMED,
+                    reason = null
+                )
+            }
             CaptureIntent.UNCLASSIFIED -> CaptureClassificationDraft(
                 evidenceId = evidenceId,
                 payload = null,

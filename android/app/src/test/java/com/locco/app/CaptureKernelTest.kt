@@ -58,6 +58,28 @@ class CaptureKernelTest {
     }
 
     @Test
+    fun importedDocumentCanKeepTheOriginalFileHashInsteadOfHashingExtractedText() {
+        val originalHash = "a".repeat(64)
+        val prepared = CaptureKernel.prepare(
+            "Extracted text", "invoice.txt", null, 1L,
+            "source-document", "evidence-document",
+            sourceKind = "android_share_document", contentHashOverride = originalHash
+        )
+        assertEquals(originalHash, prepared!!.evidence.contentHash)
+    }
+
+    @Test
+    fun invalidDocumentHashOverrideIsRejected() {
+        assertThrows(IllegalArgumentException::class.java) {
+            CaptureKernel.prepare(
+                "Extracted text", "invoice.txt", null, 1L,
+                "source-document-bad", "evidence-document-bad",
+                sourceKind = "android_share_document", contentHashOverride = "sha256:" + "a".repeat(64)
+            )
+        }
+    }
+
+    @Test
     fun invalidOrCredentialBearingUrlsAreRejected() {
         assertThrows(IllegalArgumentException::class.java) {
             CaptureKernel.prepare("Excerpt", null, "file:///etc/passwd", 1L, "source-invalid", "evidence-invalid")

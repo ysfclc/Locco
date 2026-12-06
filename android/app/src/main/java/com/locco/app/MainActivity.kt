@@ -37,7 +37,13 @@ import java.util.UUID
 internal data class Note(val id: String, val text: String, val time: Long)
 internal data class Session(val id: String, val title: String, val time: Long, val notes: List<Note>)
 
-internal data class SharedCapture(val token: String, val text: String, val title: String?, val error: String? = null)
+internal data class SharedCapture(
+    val token: String,
+    val text: String,
+    val title: String?,
+    val error: String? = null,
+    val document: SharedDocumentContent? = null
+)
 private enum class LoccoTab { Home, Library, Activity }
 private enum class LoccoSecondaryRoute { Capture, Review, Settings, EvidenceDetail }
 
@@ -46,7 +52,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        incomingCapture = parseSharedText(intent)
+        incomingCapture = parseSharedIntent(intent)
         setContent { LoccoAppRoot(incomingCapture) }
     }
 
@@ -56,15 +62,20 @@ class MainActivity : ComponentActivity() {
         incomingCapture = parseSharedText(intent)
     }
 
-    private fun parseSharedText(intent: Intent?): SharedCapture? {
+    private fun parseSharedIntent(intent: Intent?): SharedCapture? {
         if (intent == null) return null
+        val token = UUID.randomUUID().toString()
+        val sharedUri = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+        if (intent.action == Intent.ACTION_SEND && sharedUri != null) {
+            return SharedDocumentReader.read(contentResolver, sharedUri, intent.type, token)
+        }
         return SharedCaptureParser.parse(
             action = intent.action,
             mimeType = intent.type,
             sharedText = intent.getCharSequenceExtra(Intent.EXTRA_TEXT),
             subject = intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT),
             fallbackTitle = intent.getCharSequenceExtra(Intent.EXTRA_TITLE),
-            token = UUID.randomUUID().toString()
+            token = token
         )
     }
 }
@@ -115,6 +126,7 @@ private fun LoccoCore(
     var captureText by remember { mutableStateOf("") }
     var captureTitle by remember { mutableStateOf("") }
     var captureSender by remember { mutableStateOf("") }
+    var captureDocument by remember { mutableStateOf<SharedDocumentContent?>(null) }
     var captureLocator by remember { mutableStateOf("") }
     var captureKind by remember { mutableStateOf("manual_text") }
     var captureIntent by remember { mutableStateOf(CaptureIntent.NOTE) }
@@ -155,16 +167,21 @@ private fun LoccoCore(
             selectedTab = LoccoTab.Home
             secondaryRoute = LoccoSecondaryRoute.Capture
             captureError = incoming.error
-            captureNotice = if (incoming.error == null) "Shared text received. Review it before saving." else null
+            captureNotice = if (incoming.error == null) {
+                if (incoming.document != null) "Text document received. Review the extracted text and file fingerprint before saving."
+                else "Shared text received. Review it before saving."
+            } else null
             if (incoming.error == null) {
                 captureText = incoming.text
                 captureTitle = incoming.title.orEmpty()
                 captureSender = ""
+                captureDocument = incoming.document
                 captureLocator = ""
-                captureKind = "shared_text"
-                captureIntent = CaptureIntent.UNCLASSIFIED
+                captureKind = if (incoming.document != null) "android_share_document" else "shared_text"
+                captureIntent = if (incoming.document != null) CaptureIntent.DOCUMENT else CaptureIntent.UNCLASSIFIED
             } else {
                 captureText = ""
+                captureDocument = null
             }
         }
     }
@@ -298,6 +315,7 @@ private fun LoccoCore(
                     CaptureIntent.NOTE -> "Confirmed as a note."
                     CaptureIntent.LINK -> "Confirmed as a link."
                     CaptureIntent.MESSAGE -> "Confirmed as a message."
+                    CaptureIntent.DOCUMENT -> "Document classification requires its original file metadata."
                     CaptureIntent.UNCLASSIFIED -> "Item remains unclassified."
                 }
                 reloadTimeline()
@@ -316,6 +334,7 @@ private fun LoccoCore(
         val textValue = captureText
         val titleValue = captureTitle
         val senderValue = captureSender
+        val documentValue = captureDocument
         val locatorValue = captureLocator
         val sourceKindValue = captureKind
         if (textValue.isBlank()) {
@@ -336,7 +355,8 @@ private fun LoccoCore(
                 capturedAt = capturedAt,
                 sourceId = UUID.randomUUID().toString(),
                 evidenceId = UUID.randomUUID().toString(),
-                sourceKind = sourceKindValue
+                sourceKind = sourceKindValue,
+                contentHashOverride = documentValue?.contentHash
             )
         }.getOrElse { failure ->
             captureError = failure.message ?: "This content could not be captured."
@@ -356,7 +376,10 @@ private fun LoccoCore(
                 evidenceText = evidenceText,
                 sourceUrl = prepared.source.locator,
                 title = titleValue.takeIf(String::isNotBlank)?.let { prepared.source.title },
-                sender = senderValue
+                sender = senderValue,
+                documentFileName = documentValue?.fileName,
+                documentMimeType = documentValue?.mimeType,
+                documentContentHash = documentValue?.contentHash
             )
         }.getOrElse { failure ->
             captureError = failure.message ?: "This content could not be classified safely."
@@ -413,6 +436,7 @@ private fun LoccoCore(
                     captureNotice = when (selectedIntent) {
                         CaptureIntent.LINK -> "Saved as a link. Its source evidence is preserved."
                         CaptureIntent.MESSAGE -> "Saved as a message. Its original evidence is preserved."
+                        CaptureIntent.DOCUMENT -> "Saved document text, source evidence and the original file fingerprint."
                         CaptureIntent.UNCLASSIFIED -> "Saved to Review without assigning a semantic type."
                         CaptureIntent.NOTE -> "Saved."
                     }
@@ -420,6 +444,7 @@ private fun LoccoCore(
                 captureText = ""
                 captureTitle = ""
                 captureSender = ""
+                captureDocument = null
                 captureLocator = ""
                 captureKind = "manual_text"
                 captureIntent = CaptureIntent.NOTE
@@ -576,6 +601,7 @@ private fun LoccoCore(
                     onTitleChange = { captureTitle = it; captureError = null },
                     sender = captureSender,
                     onSenderChange = { captureSender = it; captureError = null },
+                    document = captureDocument,
                     locator = captureLocator,
                     onLocatorChange = { captureLocator = it; captureError = null },
                     sourceKind = captureKind,
@@ -694,6 +720,7 @@ private fun CaptureScreen(
     onTitleChange: (String) -> Unit,
     sender: String,
     onSenderChange: (String) -> Unit,
+    document: SharedDocumentContent?,
     locator: String,
     onLocatorChange: (String) -> Unit,
     sourceKind: String,
@@ -764,12 +791,34 @@ private fun CaptureScreen(
                 enabled = !isSaving,
                 label = { Text("Message") }
             )
+            if (document != null) {
+                FilterChip(
+                    selected = intent == CaptureIntent.DOCUMENT,
+                    onClick = { onIntentChange(CaptureIntent.DOCUMENT) },
+                    enabled = !isSaving,
+                    label = { Text("Document") }
+                )
+            }
             FilterChip(
                 selected = intent == CaptureIntent.UNCLASSIFIED,
                 onClick = { onIntentChange(CaptureIntent.UNCLASSIFIED) },
                 enabled = !isSaving,
                 label = { Text("Review later") }
             )
+        }
+        if (intent == CaptureIntent.DOCUMENT && document != null) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(document.fileName, color = MaterialTheme.colorScheme.onSecondaryContainer, fontWeight = FontWeight.SemiBold)
+                    Text(document.mimeType, color = MaterialTheme.colorScheme.onSecondaryContainer, style = MaterialTheme.typography.labelSmall)
+                    Text("SHA-256  ${document.contentHash}", color = MaterialTheme.colorScheme.onSecondaryContainer, style = MaterialTheme.typography.labelSmall)
+                    Text(
+                        "Locco stores extracted text and its fingerprint in encrypted storage. The original binary attachment is not retained in this version.",
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
         }
         if (intent == CaptureIntent.UNCLASSIFIED) {
             Text(
@@ -801,24 +850,29 @@ private fun CaptureScreen(
             label = { Text(when (intent) {
                 CaptureIntent.LINK -> "Page URL or content"
                 CaptureIntent.MESSAGE -> "Message content"
+                CaptureIntent.DOCUMENT -> "Extracted document text"
                 else -> "Content"
             }) },
             placeholder = { Text(when (intent) {
                 CaptureIntent.LINK -> "Paste a page URL or its content…"
                 CaptureIntent.MESSAGE -> "Paste the message or conversation excerpt…"
+                CaptureIntent.DOCUMENT -> "Read-only text extracted from the shared file"
                 else -> "Write or review something worth keeping…"
             }) },
+            readOnly = document != null,
             minLines = 5, maxLines = 12
         )
         OutlinedTextField(
             value = title, onValueChange = onTitleChange, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !isSaving,
             label = { Text("Source title (optional)") }, placeholder = { Text("A short name for this source") }
         )
-        OutlinedTextField(
-            value = locator, onValueChange = onLocatorChange, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !isSaving,
-            label = { Text(if (intent == CaptureIntent.LINK) "Link URL (required if not in content)" else "Source URL (optional)") },
-            placeholder = { Text("https://…") }
-        )
+        if (document == null) {
+            OutlinedTextField(
+                value = locator, onValueChange = onLocatorChange, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !isSaving,
+                label = { Text(if (intent == CaptureIntent.LINK) "Link URL (required if not in content)" else "Source URL (optional)") },
+                placeholder = { Text("https://…") }
+            )
+        }
         if (error != null) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         if (sessionError != null) Text(sessionError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -830,14 +884,19 @@ private fun CaptureScreen(
                         CaptureIntent.NOTE -> "Save note"
                         CaptureIntent.LINK -> "Save link"
                         CaptureIntent.MESSAGE -> "Save message"
+                        CaptureIntent.DOCUMENT -> "Save document"
                         CaptureIntent.UNCLASSIFIED -> "Send to review"
                     }
                 )
             }
         }
-        Text("Original content and source evidence are stored locally in encrypted storage.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.align(Alignment.CenterHorizontally))
+        Text(
+            if (document != null) "Extracted text and evidence are encrypted locally; original file bytes are not retained."
+            else "Original content and source evidence are stored locally in encrypted storage.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.align(Alignment.CenterHorizontally)
+        )
     }
 }
 @Composable

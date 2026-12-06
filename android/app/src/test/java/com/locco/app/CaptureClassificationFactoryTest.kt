@@ -81,6 +81,31 @@ class CaptureClassificationFactoryTest {
     }
 
     @Test
+    fun explicitDocumentPreservesFilenameMimeFingerprintAndExtractedText() {
+        val hash = "a".repeat(64)
+        val draft = CaptureClassificationFactory.create(
+            intent = CaptureIntent.DOCUMENT, evidenceId = "evidence-document",
+            evidenceText = "Invoice total: 125 PLN", sourceUrl = null, title = "invoice.txt",
+            documentFileName = "invoice.txt", documentMimeType = "text/plain", documentContentHash = hash
+        )
+        assertEquals("document", draft.targetKind)
+        assertEquals(CaptureClassificationMethod.EXPLICIT_USER, draft.method)
+        assertEquals(CaptureReviewState.CONFIRMED, draft.reviewState)
+        assertEquals(CapturePayload.Document("invoice.txt", "text/plain", hash, "Invoice total: 125 PLN"), draft.payload)
+    }
+
+    @Test
+    fun explicitDocumentRequiresItsOriginalFileFingerprint() {
+        assertThrows(IllegalArgumentException::class.java) {
+            CaptureClassificationFactory.create(
+                intent = CaptureIntent.DOCUMENT, evidenceId = "evidence-document",
+                evidenceText = "Document text", sourceUrl = null, title = "document.txt",
+                documentFileName = "document.txt", documentMimeType = "text/plain"
+            )
+        }
+    }
+
+    @Test
     fun unclassifiedCaptureNeverInventsASemanticTargetOrMethod() {
         val draft = CaptureClassificationFactory.create(
             intent = CaptureIntent.UNCLASSIFIED,

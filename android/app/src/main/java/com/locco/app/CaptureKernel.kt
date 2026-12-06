@@ -20,7 +20,8 @@ internal object CaptureKernel {
         capturedAt: Long,
         sourceId: String,
         evidenceId: String,
-        sourceKind: String = "manual_text"
+        sourceKind: String = "manual_text",
+        contentHashOverride: String? = null
     ): PreparedCapture? {
         val excerpt = text.trim()
         if (excerpt.isEmpty()) return null
@@ -36,7 +37,10 @@ internal object CaptureKernel {
         require(normalizedTitle.isNotBlank()) { "Capture title is empty." }
 
         val digest = MessageDigest.getInstance("SHA-256").digest(contentBytes)
-        val hash = "sha256:" + digest.joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+        val computedHash = "sha256:" + digest.joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+        val hash = contentHashOverride?.also {
+            require(it.matches(Regex("[0-9a-f]{64}"))) { "Content hash override must be a SHA-256 hex digest." }
+        } ?: computedHash
         val source = SourceEntry(sourceId, sourceKind, normalizedLocator, normalizedTitle, capturedAt)
         val evidence = EvidenceEntry(evidenceId, sourceId, excerpt, hash, capturedAt)
         return PreparedCapture(source, evidence)
