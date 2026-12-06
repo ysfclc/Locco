@@ -1,4 +1,4 @@
-# LOC-0041 — Truthful observation source health
+# LOC-0042 — Truthful observation source health
 
 ## Audit finding
 
@@ -55,4 +55,4 @@ The isolated debug preview is `com.locco.app.debug.preview036`, versionCode `9`,
 
 ## Traceability
 
-Tracked by [LOC-0041 / issue #42](https://github.com/ysfclc/Locco/issues/42). Implementation is stacked on PR #41's exact head. No manual or physical-device acceptance is claimed until it is performed.
+Tracked by [LOC-0042 / issue #42](https://github.com/ysfclc/Locco/issues/42). Implementation is stacked on PR #41's exact head. No manual or physical-device acceptance is claimed until it is performed.
