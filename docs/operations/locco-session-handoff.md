@@ -592,3 +592,40 @@ All required automated workflows completed successfully on exact final PR #39 he
 - PR #39 remains draft. Keep it stacked on #37 and do not merge until the dependent stack is reviewed and accepted.
 - The next broader product task is a source/history-oriented Activity UX audit and redesign. Audit current code and consent semantics first; preserve existing observer controls and evidence details. Do not treat this small lifecycle fix as completion of the Activity redesign.
 - The universal “Offer” classification issue remains UNVERIFIED until reproduced against a specific installed build and sample.
+
+
+## Update — LOC-0040 Activity sources/history workspace (2026-12-06)
+
+### Implementation
+
+- [LOC-0040 / issue #40](https://github.com/ysfclc/Locco/issues/40) records the UX problem: Activity previously combined permissions, privacy controls, selected apps, refresh/import status and observation history in one long scroll.
+- [PR #41](https://github.com/ysfclc/Locco/pull/41) is open, draft and unmerged. Branch: `product/locco-activity-sources-history-v1`.
+- PR #41 is stacked on PR #39's exact head `85f3818fcb032edfe1e6576b671bff9a03b5d592`; PR #41 base is `fix/locco-observer-permission-resume-v1`.
+- Final source head: `7a5e9fcc6c2bbaedc92acb2e22dd8bde9af71646`.
+- Activity now has History (default) and Sources sections. History uses a `LazyColumn` with stable observation IDs and a hoisted `LazyListState`; Refresh is directly available from History. Sources retains all Android grant controls, independent Locco consent preferences, selected-app allowlist and refresh/source overview.
+- Switching sections does not call Refresh, import UsageEvents or write observation records. Existing event inspector content and evidence detail fields remain unchanged.
+- No database schema, capture adapter, Android permission, observation, consent storage key, release application ID or signing changes.
+- Preview identity advanced to package `com.locco.app.debug.preview035`, versionCode `8`, versionName `0.3.5-activity-workspace`. Release application ID remains `com.locco.app`.
+
+### Verification and artifact
+
+All required automated workflows completed successfully for PR #41 source head `7a5e9fcc6c2bbaedc92acb2e22dd8bde9af71646`:
+
+- Android debug APK workflow `47659510007`: PASS — Rust native build, Gradle configuration, APK assembly/upload, Android unit tests and emulator instrumentation.
+- Emulator instrumentation: PASS — 40 tests, 0 skipped, 0 failed.
+- Security/policy workflow `47659509993`: PASS — dependency policy, Rust dependency audit, hostile ZIP validator tests, passive UI observation contract, actionlint, workflow validation, foundation structure and secret scan.
+- Change-governance workflow `47659509976` and final body refresh `47659594948`: PASS.
+- Artifact `locco-debug-apk`, ID `15991379617`.
+- APK SHA-256: `b378011c4758a249fd352ddbd4b56cb01d718f8b179ce56484ee2e333521c66e`.
+- Direct binary manifest inspection: package `com.locco.app.debug.preview035`, versionCode `8`, versionName `0.3.5-activity-workspace`.
+- DEX inspection confirms Activity, Sources, History, Recent activity and Configure sources strings; native libraries for arm64-v8a, armeabi-v7a and x86_64 are present.
+- APK extracted and verified at `/mnt/data/Locco-0.3.5-activity-workspace-preview.apk` in the execution environment.
+
+### Acceptance boundary and next steps
+
+- Manual section navigation, event inspection, selection persistence and no-import-on-section-switch are NOT RUN on a physical device.
+- Physical Redmi Note 12 Pro 5G / Android 14 visual, navigation and accessibility acceptance is NOT RUN.
+- No independent review, merge, release-signed APK or release acceptance is claimed.
+- PR #41 remains draft and stacked on #39. Keep it unmerged until the dependent stack is reviewed and accepted.
+- Next broader work should inspect the observation event model and source-health feedback for truthful coverage/status, not invent live streaming or inferred app actions.
+- The universal “Offer” classification issue remains UNVERIFIED until reproduced against a specific installed build and sample.
