@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -37,6 +38,7 @@ internal fun ObserverScreen() {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(LoccoNotificationObserver.OBSERVER_PREFS, Context.MODE_PRIVATE) }
     var section by remember { mutableStateOf(ActivitySection.History) }
+    val historyListState = rememberLazyListState()
     var selected by remember {
         mutableStateOf(prefs.getStringSet(LoccoNotificationObserver.OBSERVED_PACKAGES_KEY, emptySet())?.toSet() ?: emptySet())
     }
@@ -378,7 +380,8 @@ internal fun ObserverScreen() {
             }
         } else {
             LazyColumn(
-                Modifier.weight(1f).fillMaxWidth(),
+                state = historyListState,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(bottom = 18.dp)
             ) {
