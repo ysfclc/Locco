@@ -3,6 +3,8 @@ package com.locco.app
 import android.content.ComponentName
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Handler
+import android.os.Looper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.Settings
@@ -43,13 +45,16 @@ internal fun ObserverScreen() {
     val healthPreferences = remember(context) {
         context.getSharedPreferences(ObservationSourceHealth.PREFERENCES_FILE, Context.MODE_PRIVATE)
     }
-    DisposableEffect(healthPreferences) {
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    DisposableEffect(healthPreferences, mainHandler) {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == null || key.startsWith("notifications.")) {
-                notificationHealth = ObservationSourceHealth.read(context, ObservationAdapter.NOTIFICATIONS)
-            }
-            if (key == null || key.startsWith("accessibility.")) {
-                accessibilityHealth = ObservationSourceHealth.read(context, ObservationAdapter.ACCESSIBILITY)
+            mainHandler.post {
+                if (key == null || key.startsWith("notifications.")) {
+                    notificationHealth = ObservationSourceHealth.read(context, ObservationAdapter.NOTIFICATIONS)
+                }
+                if (key == null || key.startsWith("accessibility.")) {
+                    accessibilityHealth = ObservationSourceHealth.read(context, ObservationAdapter.ACCESSIBILITY)
+                }
             }
         }
         healthPreferences.registerOnSharedPreferenceChangeListener(listener)
