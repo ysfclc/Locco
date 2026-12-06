@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -104,6 +105,7 @@ private fun LoccoCore(
     var selectedTab by remember { mutableStateOf(LoccoTab.Home) }
     var secondaryRoute by remember { mutableStateOf<LoccoSecondaryRoute?>(null) }
     var librarySection by remember { mutableStateOf(LibrarySection.EVIDENCE) }
+    val libraryEvidenceListState = rememberLazyListState()
     var librarySearchQuery by remember { mutableStateOf("") }
     var selectedEvidenceId by remember { mutableStateOf<String?>(null) }
     var evidenceDetail by remember { mutableStateOf<TimelineEntry?>(null) }
@@ -643,11 +645,13 @@ private fun LoccoCore(
                         sessionError = sessionError,
                         hasMore = nextCursor != null,
                         searchQuery = librarySearchQuery,
+                        listState = libraryEvidenceListState,
                         onSearchQueryChange = { value ->
                             val next = value.take(256)
                             if (next != librarySearchQuery) {
                                 librarySearchQuery = next
                                 timelineLoadGeneration += 1
+                                scope.launch { libraryEvidenceListState.scrollToItem(0) }
                                 timeline = emptyList()
                                 classificationsByEvidenceId = emptyMap()
                                 nextCursor = null
@@ -906,6 +910,7 @@ internal fun TimelineScreen(
     error: String?,
     hasMore: Boolean,
     searchQuery: String,
+    listState: androidx.compose.foundation.lazy.LazyListState,
     onSearchQueryChange: (String) -> Unit,
     onRefresh: () -> Unit,
     onLoadOlder: () -> Unit,
@@ -938,12 +943,20 @@ internal fun TimelineScreen(
                 } else {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            if (searchQuery.isBlank()) "Nothing captured yet." else "No evidence matches this search.",
+                            when {
+                                error != null -> "Could not load evidence."
+                                searchQuery.isBlank() -> "Nothing captured yet."
+                                else -> "No evidence matches this search."
+                            },
                             color = MaterialTheme.colorScheme.onSurface,
                             style = MaterialTheme.typography.titleMedium
                         )
                         Text(
-                            if (searchQuery.isBlank()) "Save text from Capture or share it here from another app." else "Try another phrase or clear the search.",
+                            when {
+                                error != null -> "Your stored evidence was not changed. Try refreshing."
+                                searchQuery.isBlank() -> "Save text from Capture or share it here from another app."
+                                else -> "Try another phrase or clear the search."
+                            },
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall
                         )
@@ -952,7 +965,8 @@ internal fun TimelineScreen(
             }
         } else {
             LazyColumn(
-                Modifier.weight(1f).fillMaxWidth(),
+                state = listState,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(vertical = 12.dp)
             ) {
