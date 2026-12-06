@@ -38,6 +38,42 @@ class NativeBridgeCaptureValidationInstrumentedTest {
     }
 
     @Test
+    fun rustJniAcceptsAndValidatesTypedDocumentMetadataAndFingerprint() {
+        val valid = NativeBridge.validateCaptureClassification(
+            evidenceId = "jni-document-evidence",
+            targetKind = "document",
+            payloadFields = arrayOf("invoice.txt", "text/plain", "a".repeat(64), "Invoice total: 125 PLN"),
+            method = "explicit_user",
+            confidenceBasisPoints = -1,
+            reviewState = "confirmed",
+            reason = null
+        )
+        assertEquals("", valid)
+
+        val invalidName = NativeBridge.validateCaptureClassification(
+            evidenceId = "jni-document-bad-name",
+            targetKind = "document",
+            payloadFields = arrayOf("../invoice.txt", "text/plain", "a".repeat(64), "Invoice"),
+            method = "explicit_user",
+            confidenceBasisPoints = -1,
+            reviewState = "confirmed",
+            reason = null
+        )
+        assertFalse(invalidName.isEmpty())
+
+        val invalidHash = NativeBridge.validateCaptureClassification(
+            evidenceId = "jni-document-bad-hash",
+            targetKind = "document",
+            payloadFields = arrayOf("invoice.txt", "text/plain", "not-a-hash", "Invoice"),
+            method = "explicit_user",
+            confidenceBasisPoints = -1,
+            reviewState = "confirmed",
+            reason = null
+        )
+        assertFalse(invalidHash.isEmpty())
+    }
+
+    @Test
     fun rustJniRejectsInvalidLinkAndUnknownDiscriminator() {
         val invalidUrl = NativeBridge.validateCaptureClassification(
             evidenceId = "jni-link-evidence",

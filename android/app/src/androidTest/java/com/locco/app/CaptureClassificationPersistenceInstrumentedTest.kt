@@ -73,6 +73,43 @@ class CaptureClassificationPersistenceInstrumentedTest {
     }
 
     @Test
+    fun sharedDocumentPersistsItsOriginalFingerprintAndTypedTextAcrossDatabaseReopen() {
+        val rawHash = "a".repeat(64)
+        val sentinel = "DOCUMENT_TEXT_SENTINEL_125_PLN"
+        val source = SourceEntry("document-source", "android_share_document", null, "invoice.txt", 500L)
+        val evidence = EvidenceEntry("document-evidence", source.id, sentinel, rawHash, 501L)
+        val draft = CaptureClassificationDraft(
+            evidenceId = evidence.id,
+            payload = CapturePayload.Document("invoice.txt", "text/plain", rawHash, sentinel),
+            method = CaptureClassificationMethod.EXPLICIT_USER,
+            confidenceBasisPoints = null,
+            reviewState = CaptureReviewState.CONFIRMED,
+            reason = null
+        )
+
+        val first = LoccoDatabase.create(context)
+        try {
+            val stored = first.storeTypedCaptureWithEvidence(source, evidence, draft)
+            assertEquals("document", stored.targetKind)
+            assertEquals(draft.payload, stored.payload)
+            assertEquals(evidence, first.readEvidenceById(evidence.id)?.evidence)
+        } finally {
+            first.close()
+        }
+
+        assertFalse("Document text must remain encrypted at rest",
+            containsBytes(databaseFile.readBytes(), sentinel.toByteArray(Charsets.UTF_8)))
+        val reopened = LoccoDatabase.create(context)
+        try {
+            val restored = reopened.readCaptureClassifications().single()
+            assertEquals(CapturePayload.Document("invoice.txt", "text/plain", rawHash, sentinel), restored.payload)
+            assertEquals(rawHash, reopened.readEvidenceById(evidence.id)?.evidence?.contentHash)
+        } finally {
+            reopened.close()
+        }
+    }
+
+    @Test
     fun unclassifiedCaptureCanBeCorrectedWithoutOverwritingItsFirstRevision() {
         val source = SourceEntry("review-source", "android_share", null, "Shared text", 200L)
         val evidence = EvidenceEntry("review-evidence", source.id, "A useful sentence", null, 201L)
