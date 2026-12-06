@@ -51,7 +51,7 @@ open_pr_count="$(gh api --paginate "repos/\${GH_REPO}/pulls?state=open&per_page=
   exit 1
 }
 
-git fetch origin '+refs/heads/*:refs/remotes/origin/*' --prune --tags
+git fetch --prune --tags origin '+refs/heads/*:refs/remotes/origin/*'
 
 branches_json="$(gh api --paginate "repos/\${GH_REPO}/branches?per_page=100" | jq -s 'add')"
 actual_names="$(jq -r '.[].name' <<< "\${branches_json}" | sort)"
