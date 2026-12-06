@@ -44,3 +44,5 @@ Manual:
 ## Preview identity
 
 The isolated debug preview is advanced to `com.locco.app.debug.preview034`, versionCode `7`, versionName `0.3.4-observer-resume`. The release application ID remains `com.locco.app`. This preview is not an in-place release update and uses separate app-local storage.
+
+Implementation note: the current host is `MainActivity : ComponentActivity`, so the `LocalContext` host Activity is a `LifecycleOwner`; the observer is registered only for that owner and safely removed on disposal. If a future host is not a `LifecycleOwner`, no lifecycle observer is attached and that host must provide an explicit lifecycle integration.
