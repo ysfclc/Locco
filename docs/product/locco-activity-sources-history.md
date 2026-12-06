@@ -1,4 +1,4 @@
-# LOC-0039 — Activity sources and observation history
+# LOC-0040 — Activity sources and observation history
 
 ## Audit finding
 
@@ -45,4 +45,4 @@ The isolated debug preview is `com.locco.app.debug.preview035`, versionCode `8`,
 
 ## Traceability
 
-Tracked by [LOC-0039 / issue #40](https://github.com/ysfclc/Locco/issues/40) and the draft implementation PR. The implementation is stacked on PR #39's exact head. No manual or physical-device acceptance is claimed until it is performed.
+Tracked by [LOC-0040 / issue #40](https://github.com/ysfclc/Locco/issues/40) and the draft implementation PR. The implementation is stacked on PR #39's exact head. No manual or physical-device acceptance is claimed until it is performed.
