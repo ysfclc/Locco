@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -31,7 +32,7 @@ internal data class Note(val id: String, val text: String, val time: Long)
 internal data class Session(val id: String, val title: String, val time: Long, val notes: List<Note>)
 
 internal data class SharedCapture(val token: String, val text: String, val title: String?, val error: String? = null)
-private enum class LoccoTab { Capture, Timeline, Library, Observe }
+private enum class LoccoTab { Capture, Timeline, Library, Review, Observe }
 
 class MainActivity : ComponentActivity() {
     private var incomingCapture by mutableStateOf<SharedCapture?>(null)
@@ -73,19 +74,26 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
     var captureTitle by remember { mutableStateOf("") }
     var captureLocator by remember { mutableStateOf("") }
     var captureKind by remember { mutableStateOf("manual_text") }
+    var captureIntent by remember { mutableStateOf(CaptureIntent.NOTE) }
     var captureError by remember { mutableStateOf<String?>(null) }
     var captureNotice by remember { mutableStateOf<String?>(null) }
     var isSaving by remember { mutableStateOf(false) }
 
     var timeline by remember { mutableStateOf<List<TimelineEntry>>(emptyList()) }
+    var classificationsByEvidenceId by remember { mutableStateOf<Map<String, StoredCaptureClassification>>(emptyMap()) }
     var nextCursor by remember { mutableStateOf<TimelineCursor?>(null) }
     var sessions by remember { mutableStateOf<List<Session>>(emptyList()) }
     var activeSessionId by remember { mutableStateOf<String?>(null) }
     var sessionError by remember { mutableStateOf<String?>(null) }
     val activeSession = sessions.firstOrNull { it.id == activeSessionId }
     var isTimelineLoading by remember { mutableStateOf(false) }
+    var timelineLoadGeneration by remember { mutableStateOf(0) }
     var timelineError by remember { mutableStateOf<String?>(null) }
     var storageError by remember { mutableStateOf(databaseResult.exceptionOrNull()?.message) }
+    var reviewItems by remember { mutableStateOf<List<CaptureReviewItem>>(emptyList()) }
+    var isReviewLoading by remember { mutableStateOf(false) }
+    var reviewRefreshGeneration by remember { mutableStateOf(0) }
+    var reviewError by remember { mutableStateOf<String?>(null) }
 
     DisposableEffect(database) {
         onDispose { runCatching { database?.close() } }
@@ -101,6 +109,7 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
                 captureTitle = incoming.title.orEmpty()
                 captureLocator = ""
                 captureKind = "shared_text"
+                captureIntent = CaptureIntent.UNCLASSIFIED
             } else {
                 captureText = ""
             }
@@ -128,21 +137,52 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
     }
     fun reloadTimeline() {
         val db = database ?: return
-        if (isTimelineLoading) return
+        val generation = timelineLoadGeneration + 1
+        timelineLoadGeneration = generation
         scope.launch {
             isTimelineLoading = true
-            val result = withContext(Dispatchers.IO) { runCatching { db.readTimelinePage(limit = 40) } }
-            result.onSuccess { page ->
-                timeline = page.entries
-                nextCursor = page.nextCursor
-                timelineError = null
-                storageError = null
-            }.onFailure { failure ->
-                val message = failure.message ?: "Locco could not read its encrypted timeline."
-                timelineError = message
-                storageError = message
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val page = db.readTimelinePage(limit = 40)
+                    val classifications = db.readCaptureClassificationsForEvidence(page.entries.map { it.evidence.id })
+                    page to classifications
+                }
             }
-            isTimelineLoading = false
+            if (generation == timelineLoadGeneration) {
+                result.onSuccess { (page, classifications) ->
+                    timeline = page.entries
+                    classificationsByEvidenceId = classifications
+                    nextCursor = page.nextCursor
+                    timelineError = null
+                    storageError = null
+                }.onFailure { failure ->
+                    val message = failure.message ?: "Locco could not read its encrypted timeline."
+                    timelineError = message
+                    storageError = message
+                }
+                isTimelineLoading = false
+            }
+        }
+    }
+
+    fun reloadReviewQueue() {
+        val db = database ?: return
+        val generation = reviewRefreshGeneration + 1
+        reviewRefreshGeneration = generation
+        scope.launch {
+            isReviewLoading = true
+            val result = withContext(Dispatchers.IO) {
+                runCatching { db.readCaptureReviewItems(limit = 100) }
+            }
+            if (generation == reviewRefreshGeneration) {
+                result.onSuccess {
+                    reviewItems = it
+                    reviewError = null
+                }.onFailure { failure ->
+                    reviewError = failure.message ?: "Locco could not load items awaiting review."
+                }
+                isReviewLoading = false
+            }
         }
     }
 
@@ -150,90 +190,192 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
         val db = database ?: return
         val cursor = nextCursor ?: return
         if (isTimelineLoading) return
+        val generation = timelineLoadGeneration + 1
+        timelineLoadGeneration = generation
         scope.launch {
             isTimelineLoading = true
-            val result = withContext(Dispatchers.IO) { runCatching { db.readTimelinePage(40, cursor) } }
-            result.onSuccess { page ->
-                timeline = timeline + page.entries
-                nextCursor = page.nextCursor
-                timelineError = null
-            }.onFailure { failure ->
-                timelineError = failure.message ?: "Locco could not load the next timeline page."
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val page = db.readTimelinePage(40, cursor)
+                    val classifications = db.readCaptureClassificationsForEvidence(page.entries.map { it.evidence.id })
+                    page to classifications
+                }
             }
-            isTimelineLoading = false
+            if (generation == timelineLoadGeneration) {
+                result.onSuccess { (page, classifications) ->
+                    timeline = timeline + page.entries
+                    classificationsByEvidenceId = classificationsByEvidenceId + classifications
+                    nextCursor = page.nextCursor
+                    timelineError = null
+                }.onFailure { failure ->
+                    timelineError = failure.message ?: "Locco could not load the next timeline page."
+                }
+                isTimelineLoading = false
+            }
+        }
+    }
+
+    fun resolveReviewItem(item: CaptureReviewItem, intent: CaptureIntent) {
+        val db = database ?: return
+        if (isSaving) return
+        val evidenceText = item.evidence.excerpt.orEmpty()
+        val draft = runCatching {
+            CaptureClassificationFactory.create(
+                intent = intent,
+                evidenceId = item.evidence.id,
+                evidenceText = evidenceText,
+                sourceUrl = item.source.locator,
+                title = item.source.title
+            )
+        }.getOrElse { failure ->
+            reviewError = failure.message ?: "This item cannot be confirmed with that type."
+            return
+        }
+
+        isSaving = true
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { db.storeCaptureClassification(draft, System.currentTimeMillis(), expectedRevision = item.classification.revision) }
+            }
+            result.onSuccess {
+                reviewError = null
+                captureNotice = when (intent) {
+                    CaptureIntent.NOTE -> "Confirmed as a note."
+                    CaptureIntent.LINK -> "Confirmed as a link."
+                    CaptureIntent.UNCLASSIFIED -> "Item remains unclassified."
+                }
+                reloadTimeline()
+                reloadReviewQueue()
+            }.onFailure { failure ->
+                reviewError = failure.message ?: "Locco could not save this review decision."
+            }
+            isSaving = false
         }
     }
 
     fun saveCapture() {
         val db = database
         if (db == null || storageError != null || isSaving) return
-        if (captureText.isBlank()) {
-            captureError = "Add some text before saving."
+        val selectedIntent = captureIntent
+        val textValue = captureText
+        val titleValue = captureTitle
+        val locatorValue = captureLocator
+        val sourceKindValue = captureKind
+        if (textValue.isBlank()) {
+            captureError = if (selectedIntent == CaptureIntent.LINK) {
+                "Add the page URL or some page content before saving."
+            } else {
+                "Add some content before saving."
+            }
             return
         }
+
         val capturedAt = System.currentTimeMillis()
-        val nextSession = SessionKernel.capture(
-            current = activeSession,
-            text = captureText,
-            timestamp = capturedAt,
-            noteId = UUID.randomUUID().toString(),
-            sessionId = UUID.randomUUID().toString()
-        ) ?: run {
-            captureError = "Add some text before saving."
-            return
-        }
-        val note = nextSession.notes.last()
         val prepared = runCatching {
             CaptureKernel.prepare(
-                text = note.text,
-                title = captureTitle,
-                locator = captureLocator,
+                text = textValue,
+                title = titleValue,
+                locator = locatorValue,
                 capturedAt = capturedAt,
                 sourceId = UUID.randomUUID().toString(),
                 evidenceId = UUID.randomUUID().toString(),
-                sourceKind = captureKind
+                sourceKind = sourceKindValue
             )
         }.getOrElse { failure ->
             captureError = failure.message ?: "This content could not be captured."
             return
         } ?: run {
-            captureError = "Add some text before saving."
+            captureError = "Add some content before saving."
             return
         }
 
+        val evidenceText = requireNotNull(prepared.evidence.excerpt) {
+            "The capture has no readable text to classify."
+        }
+        val classification = runCatching {
+            CaptureClassificationFactory.create(
+                intent = selectedIntent,
+                evidenceId = prepared.evidence.id,
+                evidenceText = evidenceText,
+                sourceUrl = prepared.source.locator,
+                title = titleValue.takeIf(String::isNotBlank)?.let { prepared.source.title }
+            )
+        }.getOrElse { failure ->
+            captureError = failure.message ?: "This content could not be classified safely."
+            return
+        }
+
+        val nextSession = if (selectedIntent == CaptureIntent.NOTE) {
+            SessionKernel.capture(
+                current = activeSession,
+                text = evidenceText,
+                timestamp = capturedAt,
+                noteId = UUID.randomUUID().toString(),
+                sessionId = UUID.randomUUID().toString()
+            )
+        } else null
+        if (selectedIntent == CaptureIntent.NOTE && nextSession == null) {
+            captureError = "Add some content before saving."
+            return
+        }
+
+        isSaving = true
         scope.launch {
-            isSaving = true
             captureError = null
             sessionError = null
             val result = withContext(Dispatchers.IO) {
-                runCatching { db.storeSessionNoteWithEvidence(nextSession, note, prepared.source, prepared.evidence) }
+                runCatching {
+                    if (selectedIntent == CaptureIntent.NOTE) {
+                        val session = requireNotNull(nextSession)
+                        val note = session.notes.last()
+                        db.storeSessionNoteWithEvidence(
+                            session,
+                            note,
+                            prepared.source,
+                            prepared.evidence,
+                            classification
+                        )
+                    } else {
+                        db.storeTypedCaptureWithEvidence(
+                            prepared.source,
+                            prepared.evidence,
+                            classification
+                        )
+                    }
+                    nextSession
+                }
             }
-            result.onSuccess {
-                sessions = (sessions.filterNot { it.id == nextSession.id } + nextSession)
-                    .sortedWith(compareByDescending<Session> { it.time }.thenBy { it.id })
-                activeSessionId = nextSession.id
+            result.onSuccess { savedSession ->
+                if (savedSession != null) {
+                    sessions = (sessions.filterNot { it.id == savedSession.id } + savedSession)
+                        .sortedWith(compareByDescending<Session> { it.time }.thenBy { it.id })
+                    activeSessionId = savedSession.id
+                    captureNotice = "Saved as a note in session \"${savedSession.title}\"."
+                } else {
+                    captureNotice = when (selectedIntent) {
+                        CaptureIntent.LINK -> "Saved as a link. Its source evidence is preserved."
+                        CaptureIntent.UNCLASSIFIED -> "Saved to Review without assigning a semantic type."
+                        CaptureIntent.NOTE -> "Saved."
+                    }
+                }
                 captureText = ""
                 captureTitle = ""
                 captureLocator = ""
                 captureKind = "manual_text"
-                captureNotice = "Saved in session \"${nextSession.title}\" and linked to source evidence."
-                selectedTab = LoccoTab.Capture
-                val pageResult = withContext(Dispatchers.IO) { runCatching { db.readTimelinePage(limit = 40) } }
-                pageResult.onSuccess { page ->
-                    timeline = page.entries
-                    nextCursor = page.nextCursor
-                    timelineError = null
-                }.onFailure { failure ->
-                    timelineError = failure.message ?: "The note was saved, but the evidence timeline could not be refreshed."
-                }
+                captureIntent = CaptureIntent.NOTE
+                selectedTab = if (selectedIntent == CaptureIntent.UNCLASSIFIED) LoccoTab.Review else LoccoTab.Capture
+                reloadReviewQueue()
+
+                reloadTimeline()
             }.onFailure { failure ->
-                captureError = failure.message ?: "Locco could not save this note and its evidence."
+                captureError = failure.message ?: "Locco could not save this capture and its evidence."
             }
             isSaving = false
         }
     }
     LaunchedEffect(database) {
         reloadTimeline()
+        reloadReviewQueue()
         val db = database ?: return@LaunchedEffect
         val result = withContext(Dispatchers.IO) { runCatching { db.readSessions() } }
         result.onSuccess { loaded ->
@@ -264,6 +406,7 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
                             LoccoTab.Capture -> "Capture"
                             LoccoTab.Timeline -> "Timeline"
                             LoccoTab.Library -> "Notes"
+                            LoccoTab.Review -> "Review"
                             LoccoTab.Observe -> "Activity"
                         },
                         color = Color.White, style = MaterialTheme.typography.titleMedium
@@ -285,6 +428,8 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
                             locator = captureLocator,
                             onLocatorChange = { captureLocator = it; captureError = null },
                             sourceKind = captureKind,
+                            intent = captureIntent,
+                            onIntentChange = { captureIntent = it; captureError = null },
                             notice = captureNotice,
                             error = captureError ?: storageError,
                             sessionError = sessionError,
@@ -296,6 +441,7 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
                         )
                         LoccoTab.Timeline -> TimelineScreen(
                             entries = timeline,
+                            classificationsByEvidenceId = classificationsByEvidenceId,
                             isLoading = isTimelineLoading,
                             error = timelineError ?: storageError,
                             hasMore = nextCursor != null,
@@ -308,6 +454,15 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
                             onOpen = { session -> activeSessionId = session.id; selectedTab = LoccoTab.Capture },
                             onNew = ::createSession
                         )
+                        LoccoTab.Review -> ReviewScreen(
+                            items = reviewItems,
+                            isLoading = isReviewLoading,
+                            isSaving = isSaving,
+                            error = reviewError ?: storageError,
+                            onRefresh = ::reloadReviewQueue,
+                            onSaveAsNote = { resolveReviewItem(it, CaptureIntent.NOTE) },
+                            onSaveAsLink = { resolveReviewItem(it, CaptureIntent.LINK) }
+                        )
                         LoccoTab.Observe -> ObserverScreen()
                     }
                 }
@@ -316,6 +471,7 @@ private fun LoccoCore(sharedCapture: SharedCapture?) {
                         LoccoTab.Capture to "Capture",
                         LoccoTab.Timeline to "Timeline",
                         LoccoTab.Library to "Sessions",
+                        LoccoTab.Review to "Review",
                         LoccoTab.Observe to "Activity"
                     ).forEach { (tab, label) ->
                         NavigationBarItem(
@@ -341,6 +497,8 @@ private fun CaptureScreen(
     locator: String,
     onLocatorChange: (String) -> Unit,
     sourceKind: String,
+    intent: CaptureIntent,
+    onIntentChange: (CaptureIntent) -> Unit,
     notice: String?,
     error: String?,
     sessionError: String?,
@@ -356,32 +514,64 @@ private fun CaptureScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("Keep what matters.", color = Color.White, style = MaterialTheme.typography.headlineLarge)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(activeSession?.title ?: "New session on save", color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text("${activeSession?.notes?.size ?: 0} notes in this session", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+        if (intent == CaptureIntent.NOTE) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(activeSession?.title ?: "New session on save", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text("${activeSession?.notes?.size ?: 0} notes in this session", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                }
+                TextButton(onClick = onOpenSessions) { Text("Switch") }
+                TextButton(onClick = onNewSession, enabled = !isSaving) { Text("New") }
             }
-            TextButton(onClick = onOpenSessions) { Text("Switch") }
-            TextButton(onClick = onNewSession, enabled = !isSaving) { Text("New") }
-        }
-        if (activeSession == null) {
-            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF171F2C))) {
-                Text("Save your first note to create a session, or start an empty session with New.",
-                    color = Color.Gray, modifier = Modifier.padding(14.dp), style = MaterialTheme.typography.bodySmall)
-            }
-        } else if (activeSession.notes.isNotEmpty()) {
-            Text("Session notes", color = Color.White, style = MaterialTheme.typography.titleMedium)
-            activeSession.notes.forEach { note ->
-                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF171F2C))) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(note.text, color = Color(0xFFE5EAF2), style = MaterialTheme.typography.bodyMedium)
-                        Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(note.time)),
-                            color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+            if (activeSession == null) {
+                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF171F2C))) {
+                    Text("Save your first note to create a session, or start an empty session with New.",
+                        color = Color.Gray, modifier = Modifier.padding(14.dp), style = MaterialTheme.typography.bodySmall)
+                }
+            } else if (activeSession.notes.isNotEmpty()) {
+                Text("Session notes", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                activeSession.notes.forEach { note ->
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF171F2C))) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(note.text, color = Color(0xFFE5EAF2), style = MaterialTheme.typography.bodyMedium)
+                            Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(note.time)),
+                                color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+                        }
                     }
                 }
             }
         }
-        Text("Add a note or share text from another app. Nothing is stored until you tap Save note.", color = Color.Gray, style = MaterialTheme.typography.bodyMedium)
+        Text("Choose how Locco should keep this content.", color = Color.Gray, style = MaterialTheme.typography.bodyMedium)
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip(
+                selected = intent == CaptureIntent.NOTE,
+                onClick = { onIntentChange(CaptureIntent.NOTE) },
+                enabled = !isSaving,
+                label = { Text("Note") }
+            )
+            FilterChip(
+                selected = intent == CaptureIntent.LINK,
+                onClick = { onIntentChange(CaptureIntent.LINK) },
+                enabled = !isSaving,
+                label = { Text("Link") }
+            )
+            FilterChip(
+                selected = intent == CaptureIntent.UNCLASSIFIED,
+                onClick = { onIntentChange(CaptureIntent.UNCLASSIFIED) },
+                enabled = !isSaving,
+                label = { Text("Review later") }
+            )
+        }
+        if (intent == CaptureIntent.UNCLASSIFIED) {
+            Text(
+                "Locco will preserve the original evidence without guessing what it means.",
+                color = Color(0xFFBDEFE2),
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
         if (sourceKind == "shared_text" && notice != null) {
             Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF182B35))) {
                 Text(notice, color = Color(0xFFBDEFE2), modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
@@ -390,17 +580,19 @@ private fun CaptureScreen(
             Text(notice, color = Color(0xFFBDEFE2), style = MaterialTheme.typography.bodySmall)
         }
         OutlinedTextField(
-            value = text, onValueChange = onTextChange, modifier = Modifier.fillMaxWidth(),
-            label = { Text("Note") }, placeholder = { Text("Write something worth keeping…") },
+            value = text, onValueChange = onTextChange, modifier = Modifier.fillMaxWidth(), enabled = !isSaving,
+            label = { Text(if (intent == CaptureIntent.LINK) "Page URL or content" else "Content") },
+            placeholder = { Text(if (intent == CaptureIntent.LINK) "Paste a page URL or its content…" else "Write or review something worth keeping…") },
             minLines = 5, maxLines = 12
         )
         OutlinedTextField(
-            value = title, onValueChange = onTitleChange, modifier = Modifier.fillMaxWidth(), singleLine = true,
+            value = title, onValueChange = onTitleChange, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !isSaving,
             label = { Text("Source title (optional)") }, placeholder = { Text("A short name for this source") }
         )
         OutlinedTextField(
-            value = locator, onValueChange = onLocatorChange, modifier = Modifier.fillMaxWidth(), singleLine = true,
-            label = { Text("Source URL (optional)") }, placeholder = { Text("https://…") }
+            value = locator, onValueChange = onLocatorChange, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !isSaving,
+            label = { Text(if (intent == CaptureIntent.LINK) "Link URL (required if not in content)" else "Source URL (optional)") },
+            placeholder = { Text("https://…") }
         )
         if (error != null) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         if (sessionError != null) Text(sessionError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -408,17 +600,124 @@ private fun CaptureScreen(
             TextButton(onClick = onViewTimeline) { Text("Evidence") }
             Spacer(Modifier.weight(1f))
             Button(onClick = onSave, enabled = text.isNotBlank() && !isSaving && error == null) {
-                Text(if (isSaving) "Saving…" else "Save note")
+                Text(
+                    if (isSaving) "Saving…" else when (intent) {
+                        CaptureIntent.NOTE -> "Save note"
+                        CaptureIntent.LINK -> "Save link"
+                        CaptureIntent.UNCLASSIFIED -> "Send to review"
+                    }
+                )
             }
         }
-        Text("Each note is stored in its session and linked to encrypted source evidence.",
+        Text("Original content and source evidence are stored locally in encrypted storage.",
             color = Color.Gray, style = MaterialTheme.typography.labelSmall,
             modifier = Modifier.align(Alignment.CenterHorizontally))
     }
 }
 @Composable
+private fun ReviewScreen(
+    items: List<CaptureReviewItem>,
+    isLoading: Boolean,
+    isSaving: Boolean,
+    error: String?,
+    onRefresh: () -> Unit,
+    onSaveAsNote: (CaptureReviewItem) -> Unit,
+    onSaveAsLink: (CaptureReviewItem) -> Unit
+) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Needs your judgement", color = Color.White, style = MaterialTheme.typography.headlineSmall)
+                Text(
+                    if (items.isEmpty()) "No pending interpretations" else "${items.size} items awaiting review",
+                    color = Color.Gray,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            TextButton(onClick = onRefresh, enabled = !isLoading) { Text("Refresh") }
+        }
+        if (error != null) {
+            Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
+        if (items.isEmpty() && isLoading) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        } else if (items.isEmpty() && error != null) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text("The review queue is unavailable. Refresh to try again.", color = Color.Gray)
+            }
+        } else if (items.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("You're all caught up.", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Shared content without a clear type will wait here until you decide what it is.",
+                        color = Color.Gray,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        } else {
+            LazyColumn(
+                Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(vertical = 12.dp)
+            ) {
+                items(items, key = { it.classification.id }) { item ->
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF171F2C))) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                item.source.title ?: item.source.kind.replace('_', ' '),
+                                color = Color.White,
+                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                item.classification.targetKind?.replace('_', ' ') ?: "Unclassified",
+                                color = Color(0xFFB8C2D3),
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                            Text(
+                                "${item.source.kind.replace('_', ' ')} · ${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(item.evidence.capturedAt))}",
+                                color = Color.Gray,
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                            Text(
+                                item.evidence.excerpt ?: "Content text is unavailable; only its evidence reference is retained.",
+                                color = Color(0xFFE5EAF2),
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            item.source.locator?.let { locator ->
+                                Text(locator, color = Color(0xFF93A5FF), style = MaterialTheme.typography.labelSmall)
+                            }
+                            item.classification.reason?.let {
+                                Text(it, color = Color(0xFFB8C2D3), style = MaterialTheme.typography.bodySmall)
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = { onSaveAsNote(item) },
+                                    enabled = !isSaving && !item.evidence.excerpt.isNullOrBlank()
+                                ) { Text("Confirm as note") }
+                                if (!item.source.locator.isNullOrBlank()) {
+                                    OutlinedButton(
+                                        onClick = { onSaveAsLink(item) },
+                                        enabled = !isSaving
+                                    ) { Text("Confirm as link") }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun TimelineScreen(
     entries: List<TimelineEntry>,
+    classificationsByEvidenceId: Map<String, StoredCaptureClassification>,
     isLoading: Boolean,
     error: String?,
     hasMore: Boolean,
@@ -459,6 +758,16 @@ private fun TimelineScreen(
                                 "${entry.source.kind.replace('_', ' ')} · ${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(entry.evidence.capturedAt))}",
                                 color = Color.Gray, style = MaterialTheme.typography.labelSmall
                             )
+                            val classification = classificationsByEvidenceId[entry.evidence.id]
+                            val semanticStatus = when {
+                                classification == null -> "No semantic label"
+                                classification.reviewState == CaptureReviewState.NEEDS_REVIEW ->
+                                    classification.targetKind?.let { "Review: ${it.replace('_', ' ')}" } ?: "Needs review"
+                                classification.reviewState == CaptureReviewState.REJECTED ->
+                                    classification.targetKind?.let { "Rejected: ${it.replace('_', ' ')}" } ?: "Rejected"
+                                else -> classification.targetKind?.replace('_', ' ') ?: "Unclassified"
+                            }
+                            Text(semanticStatus, color = Color(0xFFB8C2D3), style = MaterialTheme.typography.labelSmall)
                             val excerpt = entry.evidence.excerpt
                             Text(
                                 excerpt?.let { if (it.length > 520) it.take(520) + "…" else it }

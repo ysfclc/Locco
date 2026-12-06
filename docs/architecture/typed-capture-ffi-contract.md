@@ -60,6 +60,13 @@ For offers, `amount_minor` and `currency` must either both be present or both be
 - Stored records are revalidated by Rust before being returned from the Kotlin adapter.
 - No automatic classifier is introduced by this boundary.
 
-## Remaining limitation
+## Compose integration and remaining limitations
 
-The validator and persistence API exist, but the current Compose capture/share caller is not yet wired to them. Until that integration is implemented, existing callers continue to use the legacy note-only path. No user-facing correction/review experience is complete, and this work alone does not prove the reported universal-offer behavior fixed.
+PR #32 wires the current Compose capture/share caller to the typed persistence adapter:
+- shared text defaults to targetless Unclassified / needs-review;
+- the user can explicitly choose Note or Link;
+- explicit choices are validated by Rust and persisted through the SQLCipher adapter;
+- the Review tab displays the latest pending interpretation with original evidence and source provenance;
+- Note/Link review decisions append a new explicit-user revision and require the expected current revision, so stale review actions fail closed.
+
+This integration does not add an automatic classifier, an Offer capture UI, or model authority. Message and Document payloads remain supported by the domain/persistence contract but are not exposed as capture choices yet. The broader Home/Library/Activity redesign, independent review, physical-device verification and reproduction of the reported installed-APK behavior remain pending. The universal-offer issue is not claimed fixed.

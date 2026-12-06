@@ -191,13 +191,27 @@ internal class LoccoDatabase private constructor(
     /** Append a new interpretation revision for existing evidence; never updates prior history. */
     fun storeCaptureClassification(
         classification: CaptureClassificationDraft,
-        createdAt: Long
+        createdAt: Long,
+        expectedRevision: Int? = null
     ): StoredCaptureClassification {
         require(createdAt >= 0L) { "Classification timestamp must be non-negative" }
+        expectedRevision?.let { require(it > 0) { "Expected classification revision must be positive" } }
         classification.validateWithRust()
         val db = writableDatabase
         db.beginTransaction()
         try {
+            expectedRevision?.let { expected ->
+                val latestRevision = db.rawQuery(
+                    "SELECT COALESCE(MAX(revision),0) FROM capture_classifications WHERE evidence_id=?",
+                    arrayOf(classification.evidenceId)
+                ).use { cursor ->
+                    check(cursor.moveToFirst())
+                    cursor.getInt(0)
+                }
+                check(latestRevision == expected) {
+                    "This review item has changed. Refresh the queue before deciding."
+                }
+            }
             val stored = storeClassificationWithinTransaction(db, classification, createdAt)
             db.setTransactionSuccessful()
             return stored
@@ -294,6 +308,69 @@ internal class LoccoDatabase private constructor(
 
     fun readCaptureReviewQueue(limit: Int = 100): List<StoredCaptureClassification> =
         readCaptureClassifications(limit = limit, reviewState = CaptureReviewState.NEEDS_REVIEW)
+
+    /** Read the latest semantic interpretation for a bounded set of timeline evidence IDs. */
+    fun readCaptureClassificationsForEvidence(evidenceIds: List<String>): Map<String, StoredCaptureClassification> {
+        val ids = evidenceIds.distinct()
+        require(ids.size <= 500) { "A classification lookup is limited to 500 evidence IDs" }
+        if (ids.isEmpty()) return emptyMap()
+        require(ids.all(String::isNotBlank)) { "Evidence IDs must not be blank" }
+        val placeholders = ids.joinToString(",") { "?" }
+        val result = linkedMapOf<String, StoredCaptureClassification>()
+        readableDatabase.rawQuery(
+            "SELECT c.id,c.evidence_id,c.revision,c.schema_version,c.target_kind,c.payload_json," +
+                "c.method,c.confidence_basis_points,c.review_state,c.reason,c.created_at " +
+                "FROM capture_classifications c WHERE c.evidence_id IN ($placeholders) AND " +
+                "c.revision=(SELECT MAX(latest.revision) FROM capture_classifications latest " +
+                "WHERE latest.evidence_id=c.evidence_id) ORDER BY c.evidence_id ASC",
+            ids.toTypedArray()
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val classification = readCaptureClassification(cursor)
+                result[classification.evidenceId] = classification
+            }
+        }
+        return result
+    }
+
+    /** Latest review-needed interpretations joined to their original evidence and source. */
+    fun readCaptureReviewItems(limit: Int = 100): List<CaptureReviewItem> {
+        val result = mutableListOf<CaptureReviewItem>()
+        readableDatabase.rawQuery(
+            "SELECT c.id,c.evidence_id,c.revision,c.schema_version,c.target_kind,c.payload_json," +
+                "c.method,c.confidence_basis_points,c.review_state,c.reason,c.created_at," +
+                "e.source_id,e.excerpt,e.content_hash,e.captured_at,s.kind,s.uri,s.title,s.captured_at " +
+                "FROM capture_classifications c " +
+                "JOIN evidence e ON e.id=c.evidence_id " +
+                "JOIN sources s ON s.id=e.source_id " +
+                "WHERE c.review_state='needs_review' AND " +
+                "c.revision=(SELECT MAX(latest.revision) FROM capture_classifications latest " +
+                "WHERE latest.evidence_id=c.evidence_id) " +
+                "ORDER BY c.created_at DESC,c.id ASC LIMIT ?",
+            arrayOf(limit.coerceIn(1, 500).toString())
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val classification = readCaptureClassification(cursor)
+                val sourceId = cursor.getString(11)
+                val evidence = EvidenceEntry(
+                    id = cursor.getString(1),
+                    sourceId = sourceId,
+                    excerpt = if (cursor.isNull(12)) null else cursor.getString(12),
+                    contentHash = if (cursor.isNull(13)) null else cursor.getString(13),
+                    capturedAt = cursor.getLong(14)
+                )
+                val source = SourceEntry(
+                    id = sourceId,
+                    kind = cursor.getString(15),
+                    locator = if (cursor.isNull(16)) null else cursor.getString(16),
+                    title = if (cursor.isNull(17)) null else cursor.getString(17),
+                    capturedAt = cursor.getLong(18)
+                )
+                result += CaptureReviewItem(classification, evidence, source)
+            }
+        }
+        return result
+    }
 
     private fun readCaptureClassification(cursor: Cursor): StoredCaptureClassification {
         val id = cursor.getString(0)
