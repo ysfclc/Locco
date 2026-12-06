@@ -2,6 +2,7 @@
 
 //! Foundation-only domain kernel. Product behavior is intentionally absent.
 
+pub mod capture;
 pub mod migrations;
 pub mod records;
 
