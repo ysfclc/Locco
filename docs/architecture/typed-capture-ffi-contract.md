@@ -1,14 +1,16 @@
-# Typed capture validation FFI contract
+# Typed capture validation and persistence contract
 
-**Status:** Implemented in draft PR #29; pending CI and review  
-**Date:** 2026-12-04  
+**Status:** Implemented in draft PRs #29 and #30; pending independent review  
+**Date:** 2026-12-05  
 **Related:** LOC-0025, ADR-0015, ADR-0016
 
 ## Purpose
 
-Android must not duplicate Locco's semantic validation rules. Before a typed classification can be persisted, Kotlin sends the structured fields to the Rust kernel through `NativeBridge.nativeValidateCaptureClassification`. Rust constructs the actual typed payload using the domain constructors and validates the classification envelope.
+Android must not duplicate Locco's semantic validation rules. Before a typed classification can be persisted, Kotlin sends the structured fields to `NativeBridge.nativeValidateCaptureClassification`. Rust constructs the actual typed payload using the domain constructors and validates the classification envelope.
 
-This boundary validates data; it does not persist data, infer intent, or grant an interpretation authority.
+PR #30 adds the Kotlin typed model and SQLCipher persistence adapter. The adapter validates with Rust before writes, atomically persists source/evidence/classification/supporting evidence, appends corrections as revisions, and revalidates stored payloads on read.
+
+This boundary validates and persists explicit interpretations. It does not infer intent or grant a model authority.
 
 ## JNI call
 
@@ -24,7 +26,12 @@ Arguments, in order:
 
 The native method returns an empty string only on success. A non-empty string is a human-readable validation error. A null JNI response is treated as validator failure and must fail closed.
 
-The JNI boundary rejects any individual string over 65,536 UTF-8 bytes, payload arrays over 40 fields, and aggregate payload-field data over 131,072 UTF-8 bytes before allocating the full field vector. Unclassified is represented only by a null target discriminator; the literal string `unclassified` is rejected.
+The JNI boundary rejects:
+- individual strings over 65,536 UTF-8 bytes;
+- payload arrays over 40 fields;
+- aggregate payload-field data over 131,072 UTF-8 bytes.
+
+These limits are checked before allocating the full field vector. Unclassified is represented only by a null target discriminator; the literal string `unclassified` is rejected.
 
 ## Payload field order
 
@@ -46,12 +53,13 @@ For offers, `amount_minor` and `currency` must either both be present or both be
 - The Rust kernel is the only semantic validator.
 - An offer still requires `explicit_user` to reach `confirmed`.
 - Model suggestions cannot self-confirm.
-- Unclassified has no target, payload, method or confidence.
-- The caller must persist the exact same typed values it submitted for validation; it must not validate one payload and store a different one.
-- The persistence adapter must write the classification and supporting evidence links in one transaction.
-- No classification is written by this JNI call.
+- Unclassified has no target, payload, method or confidence and must remain review-needed with a reason.
+- The caller persists the exact same typed values it submitted for validation; it must not validate one payload and store a different one.
+- The persistence adapter writes classification and supporting evidence links in one SQLCipher transaction.
+- Corrections append a new revision; existing interpretation history is not overwritten.
+- Stored records are revalidated by Rust before being returned from the Kotlin adapter.
 - No automatic classifier is introduced by this boundary.
 
-## Known limitation
+## Remaining limitation
 
-The JNI validator is a validation boundary only. The Kotlin classification record model, SQLCipher write/read adapter, atomic evidence linking and review UI are separate dependent work. Do not write to schema v9 directly from Compose until that adapter is available.
+The validator and persistence API exist, but the current Compose capture/share caller is not yet wired to them. Until that integration is implemented, existing callers continue to use the legacy note-only path. No user-facing correction/review experience is complete, and this work alone does not prove the reported universal-offer behavior fixed.
