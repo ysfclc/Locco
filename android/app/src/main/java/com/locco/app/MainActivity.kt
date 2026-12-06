@@ -779,12 +779,14 @@ private fun CaptureScreen(
                 enabled = !isSaving,
                 label = { Text("Note") }
             )
-            FilterChip(
-                selected = intent == CaptureIntent.LINK,
-                onClick = { onIntentChange(CaptureIntent.LINK) },
-                enabled = !isSaving,
-                label = { Text("Link") }
-            )
+            if (document == null) {
+                FilterChip(
+                    selected = intent == CaptureIntent.LINK,
+                    onClick = { onIntentChange(CaptureIntent.LINK) },
+                    enabled = !isSaving,
+                    label = { Text("Link") }
+                )
+            }
             FilterChip(
                 selected = intent == CaptureIntent.MESSAGE,
                 onClick = { onIntentChange(CaptureIntent.MESSAGE) },
@@ -799,12 +801,14 @@ private fun CaptureScreen(
                     label = { Text("Document") }
                 )
             }
-            FilterChip(
-                selected = intent == CaptureIntent.UNCLASSIFIED,
-                onClick = { onIntentChange(CaptureIntent.UNCLASSIFIED) },
-                enabled = !isSaving,
-                label = { Text("Review later") }
-            )
+            if (document == null) {
+                FilterChip(
+                    selected = intent == CaptureIntent.UNCLASSIFIED,
+                    onClick = { onIntentChange(CaptureIntent.UNCLASSIFIED) },
+                    enabled = !isSaving,
+                    label = { Text("Review later") }
+                )
+            }
         }
         if (intent == CaptureIntent.DOCUMENT && document != null) {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {

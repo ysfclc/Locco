@@ -19,6 +19,9 @@ A release is an upgrade of the existing Locco application, not publication of a 
 - Test clean install separately; never treat it as a substitute for upgrade.
 - Do not ask users to uninstall/clear data as a routine workaround.
 
+## Main-branch APK delivery
+A push to the main branch runs the Android debug build, Kotlin unit tests and emulator instrumentation suite. Only after those checks pass, the android-release environment job rebuilds the production variant, signs it with the established release identity, verifies package com.locco.app, version metadata, certificate fingerprint and native ABI payloads, and uploads one locco-production-apk artifact. The .debug application ID is CI-only and is not the user-installable update. The protected tag/manual release workflow remains responsible for publishing a GitHub Release and attestation.
+
 ## Release record
 Record commit SHA, version metadata, APK SHA-256, signing certificate fingerprint/reference, SBOM/attestation, CI run, tests, upgrade source/target, data-integrity outcome, known gaps, release notes and rollback/forward-recovery instructions.
 

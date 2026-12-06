@@ -16,6 +16,22 @@ class CaptureClassificationCodecInstrumentedTest {
     }
 
     @Test
+    fun documentPayloadRoundTripsWithOriginalFingerprintAndExtractedText() {
+        val payload = CapturePayload.Document(
+            fileName = "invoice.txt",
+            mimeType = "text/plain",
+            contentHash = "a".repeat(64),
+            extractedText = "Invoice total: 125 PLN"
+        )
+        val restored = CapturePayload.fromStored("document", payload.toJson("evidence-document"), "evidence-document")
+        assertEquals(payload, restored)
+        assertEquals(
+            listOf("invoice.txt", "text/plain", "a".repeat(64), "Invoice total: 125 PLN"),
+            restored!!.fieldsForRust().toList()
+        )
+    }
+
+    @Test
     fun offerPayloadKeepsPrimaryAndSupportingEvidenceInStableOrder() {
         val payload = CapturePayload.Offer(
             issuer = "Provider",

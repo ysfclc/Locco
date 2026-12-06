@@ -27,6 +27,10 @@ This is a defining Locco capability, not a generic file-import phase. Build the 
 
 **Separate research gate:** prove outbound pre-TLS and inbound post-TLS observation in an app and HTTPS endpoint we own. This does not imply that third-party app processes can be observed or modified on stock Android.
 
+**Implemented text-document capture:** Android Share accepts UTF-8 plain text, Markdown, CSV, TSV, JSON and XML files up to 64 KiB. Locco records the safe filename, MIME type, SHA-256 of the exact source bytes, extracted text and explicit typed Document classification in the existing SQLCipher-backed evidence/classification store. Unsupported MIME types, malformed UTF-8, unsafe filenames, empty files and oversized inputs are rejected rather than truncated. The imported text is read-only in Capture. The original binary attachment is not retained yet; PDF/OCR, multi-file import, larger attachments and an encrypted blob store remain future work. Kotlin parser/factory tests, Rust/JNI validation and encrypted database reopen tests cover this slice.
+
+**Next acceptance:** implement encrypted attachment storage with streaming bounds, stable file references, integrity verification and deletion/backup semantics before enabling arbitrary binary, PDF or larger-file import.
+
 ## 3 — Local intelligence
 Benchmark local model/embedding candidates; context compiler, retrieval, schema validation, event interpretation and golden set. Gate: measured latency/RAM, provenance-aware outputs and deterministic fallback.
 
