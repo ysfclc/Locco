@@ -1,0 +1,31 @@
+name: Archive and prune historical branches
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: locco-archive-and-prune-branches
+  cancel-in-progress: false
+
+jobs:
+  archive-and-prune:
+    if: contains(github.event.head_commit.message, '[locco-prune-branches-20261206]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout all refs for archival
+        uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3 # v6.0.0
+        with:
+          fetch-depth: 0
+      - name: Validate and run the archive/prune script
+        env:
+          GH_TOKEN: \${{ github.token }}
+          GH_REPO: \${{ github.repository }}
+        shell: bash
+        run: |
+          bash -n scripts/archive-and-prune-branches.sh
+          bash scripts/archive-and-prune-branches.sh
