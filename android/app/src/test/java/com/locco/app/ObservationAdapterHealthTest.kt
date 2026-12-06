@@ -24,6 +24,10 @@ class ObservationAdapterHealthTest {
             AdapterConnectionEvent.DISCONNECTED,
             ObservationAdapterHealth(lastConnectedAt = 10L, lastDisconnectedAt = 20L).connectionEvent()
         )
+        assertEquals(
+            AdapterConnectionEvent.DISCONNECTED,
+            ObservationAdapterHealth(lastConnectedAt = 20L, lastDisconnectedAt = 20L).connectionEvent()
+        )
     }
 
     @Test
