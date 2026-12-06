@@ -48,6 +48,39 @@ class CaptureClassificationFactoryTest {
     }
 
     @Test
+    fun explicitMessagePreservesBodyAndOnlyTheSenderTheUserSupplied() {
+        val draft = CaptureClassificationFactory.create(
+            intent = CaptureIntent.MESSAGE,
+            evidenceId = "evidence-message",
+            evidenceText = "Can we meet tomorrow?",
+            sourceUrl = null,
+            title = "Chat excerpt",
+            sender = "  Alex  "
+        )
+
+        assertEquals("message", draft.targetKind)
+        assertEquals(CaptureClassificationMethod.EXPLICIT_USER, draft.method)
+        assertEquals(CaptureReviewState.CONFIRMED, draft.reviewState)
+        assertEquals(
+            CapturePayload.Message("Can we meet tomorrow?", sender = "Alex"),
+            draft.payload
+        )
+    }
+
+    @Test
+    fun explicitMessageDoesNotInventSenderWhenNoneWasProvided() {
+        val draft = CaptureClassificationFactory.create(
+            intent = CaptureIntent.MESSAGE,
+            evidenceId = "evidence-message-no-sender",
+            evidenceText = "A forwarded excerpt",
+            sourceUrl = null,
+            title = null
+        )
+
+        assertEquals(CapturePayload.Message("A forwarded excerpt"), draft.payload)
+    }
+
+    @Test
     fun unclassifiedCaptureNeverInventsASemanticTargetOrMethod() {
         val draft = CaptureClassificationFactory.create(
             intent = CaptureIntent.UNCLASSIFIED,

@@ -114,6 +114,7 @@ private fun LoccoCore(
     var evidenceDetailError by remember { mutableStateOf<String?>(null) }
     var captureText by remember { mutableStateOf("") }
     var captureTitle by remember { mutableStateOf("") }
+    var captureSender by remember { mutableStateOf("") }
     var captureLocator by remember { mutableStateOf("") }
     var captureKind by remember { mutableStateOf("manual_text") }
     var captureIntent by remember { mutableStateOf(CaptureIntent.NOTE) }
@@ -158,6 +159,7 @@ private fun LoccoCore(
             if (incoming.error == null) {
                 captureText = incoming.text
                 captureTitle = incoming.title.orEmpty()
+                captureSender = ""
                 captureLocator = ""
                 captureKind = "shared_text"
                 captureIntent = CaptureIntent.UNCLASSIFIED
@@ -295,6 +297,7 @@ private fun LoccoCore(
                 captureNotice = when (intent) {
                     CaptureIntent.NOTE -> "Confirmed as a note."
                     CaptureIntent.LINK -> "Confirmed as a link."
+                    CaptureIntent.MESSAGE -> "Confirmed as a message."
                     CaptureIntent.UNCLASSIFIED -> "Item remains unclassified."
                 }
                 reloadTimeline()
@@ -312,6 +315,7 @@ private fun LoccoCore(
         val selectedIntent = captureIntent
         val textValue = captureText
         val titleValue = captureTitle
+        val senderValue = captureSender
         val locatorValue = captureLocator
         val sourceKindValue = captureKind
         if (textValue.isBlank()) {
@@ -351,7 +355,8 @@ private fun LoccoCore(
                 evidenceId = prepared.evidence.id,
                 evidenceText = evidenceText,
                 sourceUrl = prepared.source.locator,
-                title = titleValue.takeIf(String::isNotBlank)?.let { prepared.source.title }
+                title = titleValue.takeIf(String::isNotBlank)?.let { prepared.source.title },
+                sender = senderValue
             )
         }.getOrElse { failure ->
             captureError = failure.message ?: "This content could not be classified safely."
@@ -407,12 +412,14 @@ private fun LoccoCore(
                 } else {
                     captureNotice = when (selectedIntent) {
                         CaptureIntent.LINK -> "Saved as a link. Its source evidence is preserved."
+                        CaptureIntent.MESSAGE -> "Saved as a message. Its original evidence is preserved."
                         CaptureIntent.UNCLASSIFIED -> "Saved to Review without assigning a semantic type."
                         CaptureIntent.NOTE -> "Saved."
                     }
                 }
                 captureText = ""
                 captureTitle = ""
+                captureSender = ""
                 captureLocator = ""
                 captureKind = "manual_text"
                 captureIntent = CaptureIntent.NOTE
@@ -567,6 +574,8 @@ private fun LoccoCore(
                     },
                     title = captureTitle,
                     onTitleChange = { captureTitle = it; captureError = null },
+                    sender = captureSender,
+                    onSenderChange = { captureSender = it; captureError = null },
                     locator = captureLocator,
                     onLocatorChange = { captureLocator = it; captureError = null },
                     sourceKind = captureKind,
@@ -596,7 +605,8 @@ private fun LoccoCore(
                     error = reviewError ?: storageError,
                     onRefresh = ::reloadReviewQueue,
                     onSaveAsNote = { resolveReviewItem(it, CaptureIntent.NOTE) },
-                    onSaveAsLink = { resolveReviewItem(it, CaptureIntent.LINK) }
+                    onSaveAsLink = { resolveReviewItem(it, CaptureIntent.LINK) },
+                    onSaveAsMessage = { resolveReviewItem(it, CaptureIntent.MESSAGE) }
                 )
                 LoccoSecondaryRoute.EvidenceDetail -> EvidenceDetailScreen(
                     entry = evidenceDetail,
@@ -682,6 +692,8 @@ private fun CaptureScreen(
     onTextChange: (String) -> Unit,
     title: String,
     onTitleChange: (String) -> Unit,
+    sender: String,
+    onSenderChange: (String) -> Unit,
     locator: String,
     onLocatorChange: (String) -> Unit,
     sourceKind: String,
@@ -747,6 +759,12 @@ private fun CaptureScreen(
                 label = { Text("Link") }
             )
             FilterChip(
+                selected = intent == CaptureIntent.MESSAGE,
+                onClick = { onIntentChange(CaptureIntent.MESSAGE) },
+                enabled = !isSaving,
+                label = { Text("Message") }
+            )
+            FilterChip(
                 selected = intent == CaptureIntent.UNCLASSIFIED,
                 onClick = { onIntentChange(CaptureIntent.UNCLASSIFIED) },
                 enabled = !isSaving,
@@ -767,10 +785,29 @@ private fun CaptureScreen(
         } else if (notice != null) {
             Text(notice, color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
         }
+        if (intent == CaptureIntent.MESSAGE) {
+            OutlinedTextField(
+                value = sender,
+                onValueChange = onSenderChange,
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                enabled = !isSaving,
+                label = { Text("Sender (optional)") },
+                placeholder = { Text("Who sent this message?") }
+            )
+        }
         OutlinedTextField(
             value = text, onValueChange = onTextChange, modifier = Modifier.fillMaxWidth(), enabled = !isSaving,
-            label = { Text(if (intent == CaptureIntent.LINK) "Page URL or content" else "Content") },
-            placeholder = { Text(if (intent == CaptureIntent.LINK) "Paste a page URL or its content…" else "Write or review something worth keeping…") },
+            label = { Text(when (intent) {
+                CaptureIntent.LINK -> "Page URL or content"
+                CaptureIntent.MESSAGE -> "Message content"
+                else -> "Content"
+            }) },
+            placeholder = { Text(when (intent) {
+                CaptureIntent.LINK -> "Paste a page URL or its content…"
+                CaptureIntent.MESSAGE -> "Paste the message or conversation excerpt…"
+                else -> "Write or review something worth keeping…"
+            }) },
             minLines = 5, maxLines = 12
         )
         OutlinedTextField(
@@ -792,6 +829,7 @@ private fun CaptureScreen(
                     if (isSaving) "Saving…" else when (intent) {
                         CaptureIntent.NOTE -> "Save note"
                         CaptureIntent.LINK -> "Save link"
+                        CaptureIntent.MESSAGE -> "Save message"
                         CaptureIntent.UNCLASSIFIED -> "Send to review"
                     }
                 )
@@ -810,7 +848,8 @@ private fun ReviewScreen(
     error: String?,
     onRefresh: () -> Unit,
     onSaveAsNote: (CaptureReviewItem) -> Unit,
-    onSaveAsLink: (CaptureReviewItem) -> Unit
+    onSaveAsLink: (CaptureReviewItem) -> Unit,
+    onSaveAsMessage: (CaptureReviewItem) -> Unit
 ) {
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -894,6 +933,10 @@ private fun ReviewScreen(
                                     ) { Text("Confirm as link") }
                                 }
                             }
+                            TextButton(
+                                onClick = { onSaveAsMessage(item) },
+                                enabled = !isSaving && !item.evidence.excerpt.isNullOrBlank()
+                            ) { Text("Confirm as message") }
                         }
                     }
                 }

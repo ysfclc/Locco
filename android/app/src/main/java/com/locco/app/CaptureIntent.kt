@@ -4,6 +4,7 @@ package com.locco.app
 internal enum class CaptureIntent {
     NOTE,
     LINK,
+    MESSAGE,
     UNCLASSIFIED
 }
 
@@ -14,7 +15,8 @@ internal object CaptureClassificationFactory {
         evidenceId: String,
         evidenceText: String,
         sourceUrl: String?,
-        title: String?
+        title: String?,
+        sender: String? = null
     ): CaptureClassificationDraft {
         val normalizedTitle = title?.trim()?.takeIf(String::isNotEmpty)
         return when (intent) {
@@ -41,6 +43,17 @@ internal object CaptureClassificationFactory {
                     reason = null
                 )
             }
+            CaptureIntent.MESSAGE -> CaptureClassificationDraft(
+                evidenceId = evidenceId,
+                payload = CapturePayload.Message(
+                    body = evidenceText,
+                    sender = sender?.trim()?.takeIf(String::isNotEmpty)
+                ),
+                method = CaptureClassificationMethod.EXPLICIT_USER,
+                confidenceBasisPoints = null,
+                reviewState = CaptureReviewState.CONFIRMED,
+                reason = null
+            )
             CaptureIntent.UNCLASSIFIED -> CaptureClassificationDraft(
                 evidenceId = evidenceId,
                 payload = null,
