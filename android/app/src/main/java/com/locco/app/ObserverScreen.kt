@@ -2,6 +2,7 @@ package com.locco.app
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.SharedPreferences
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.Settings
@@ -37,6 +38,23 @@ private data class InstalledAppSource(val packageName: String, val label: String
 internal fun ObserverScreen() {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(LoccoNotificationObserver.OBSERVER_PREFS, Context.MODE_PRIVATE) }
+    var notificationHealth by remember { mutableStateOf(ObservationSourceHealth.read(context, ObservationAdapter.NOTIFICATIONS)) }
+    var accessibilityHealth by remember { mutableStateOf(ObservationSourceHealth.read(context, ObservationAdapter.ACCESSIBILITY)) }
+    val healthPreferences = remember(context) {
+        context.getSharedPreferences(ObservationSourceHealth.PREFERENCES_FILE, Context.MODE_PRIVATE)
+    }
+    DisposableEffect(healthPreferences) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == null || key.startsWith("notifications.")) {
+                notificationHealth = ObservationSourceHealth.read(context, ObservationAdapter.NOTIFICATIONS)
+            }
+            if (key == null || key.startsWith("accessibility.")) {
+                accessibilityHealth = ObservationSourceHealth.read(context, ObservationAdapter.ACCESSIBILITY)
+            }
+        }
+        healthPreferences.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { healthPreferences.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
     var section by remember { mutableStateOf(ActivitySection.History) }
     val historyListState = rememberLazyListState()
     var selected by remember {
@@ -82,6 +100,8 @@ internal fun ObserverScreen() {
                     LoccoNotificationObserver.CAPTURE_UI_OBSERVATIONS_KEY,
                     false
                 )
+                notificationHealth = ObservationSourceHealth.read(context, ObservationAdapter.NOTIFICATIONS)
+                accessibilityHealth = ObservationSourceHealth.read(context, ObservationAdapter.ACCESSIBILITY)
             }
         }
         lifecycleOwner?.lifecycle?.addObserver(observer)
@@ -178,15 +198,19 @@ internal fun ObserverScreen() {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Metric(selected.size.toString(), "Apps", Modifier.weight(1f))
                     Metric(events.size.toString(), "Events", Modifier.weight(1f))
-                    Metric(imported.toString(), "Context", Modifier.weight(1f))
+                    Metric(imported.toString(), "Transitions", Modifier.weight(1f))
                 }
                 Text(
-                    "App history is imported on refresh. Notification receipts arrive separately when Android allows them.",
+                    "UsageEvents transitions are queried only on Refresh; the count is transitions submitted to the deduplicating store, not guaranteed new rows. Notification receipts arrive separately when Android delivers them.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
+
+        Text("Adapter activity", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        AdapterHealthCard("Notification listener", notificationHealth)
+        AdapterHealthCard("Accessibility observer", accessibilityHealth)
 
         Text("Connect Android signals", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         PermissionCard(
@@ -521,6 +545,41 @@ internal fun ObserverScreen() {
                 TextButton(onClick = { showUiDisclosure = false }) { Text("Cancel") }
             }
         )
+    }
+}
+
+@Composable
+private fun AdapterHealthCard(title: String, health: ObservationAdapterHealth) {
+    val connection = when (health.connectionEvent()) {
+        AdapterConnectionEvent.NEVER_REPORTED -> "No connection callback recorded"
+        AdapterConnectionEvent.CONNECTED -> "Last lifecycle event: connected"
+        AdapterConnectionEvent.DISCONNECTED -> "Last lifecycle event: disconnected"
+    }
+    val connectionAt = when (health.connectionEvent()) {
+        AdapterConnectionEvent.NEVER_REPORTED -> null
+        AdapterConnectionEvent.CONNECTED -> health.lastConnectedAt
+        AdapterConnectionEvent.DISCONNECTED -> health.lastDisconnectedAt
+    }
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            EventDetailLine("Connection history", connectionAt?.let {
+                "$connection · ${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it))}"
+            } ?: connection)
+            EventDetailLine("Last callback received", health.lastCallbackAt?.let {
+                DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it))
+            } ?: "No callback recorded yet")
+            EventDetailLine("Last storage write completed", health.lastWriteSucceededAt?.let {
+                DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it))
+            } ?: "No successful write recorded yet")
+            if (health.hasUnresolvedStorageError()) {
+                Text(
+                    "A storage write failed at ${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(requireNotNull(health.lastStorageErrorAt)))}. A later successful write will clear this warning.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+        }
     }
 }
 
