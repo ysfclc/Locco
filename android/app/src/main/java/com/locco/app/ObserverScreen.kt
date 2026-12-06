@@ -17,6 +17,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -53,6 +56,31 @@ internal fun ObserverScreen() {
     val scope = rememberCoroutineScope()
     val apps = remember(context) { discoverLaunchableApps(context.packageManager, context.packageName) }
     val labels = remember(apps) { apps.associate { it.packageName to it.label } }
+
+    val lifecycleOwner = context as? LifecycleOwner
+
+    // Android settings are external to Locco. Reconcile their actual grants when
+    // this screen returns to the foreground, without importing history or writing data.
+    DisposableEffect(lifecycleOwner, prefs) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                notificationAccess = notificationAccessEnabled(context)
+                usageAccess = UsageStatsObserver.hasAccess(context)
+                accessibilityAccess = accessibilityServiceEnabled(context)
+                contentCaptureEnabled = prefs.getBoolean(
+                    LoccoNotificationObserver.CAPTURE_NOTIFICATION_CONTENT_KEY,
+                    false
+                )
+                uiCaptureEnabled = prefs.getBoolean(
+                    LoccoNotificationObserver.CAPTURE_UI_OBSERVATIONS_KEY,
+                    false
+                )
+            }
+        }
+        lifecycleOwner?.lifecycle?.addObserver(observer)
+        onDispose { lifecycleOwner?.lifecycle?.removeObserver(observer) }
+    }
+
 
     fun selectApp(packageName: String, enabled: Boolean) {
         selected = if (enabled) selected + packageName else selected - packageName
