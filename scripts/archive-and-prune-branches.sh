@@ -177,7 +177,7 @@ for branch in "${expected_branches[@]}"; do
   echo "DELETED ${branch}; archive tag retained."
 done
 
-remaining="$(gh api --paginate "repos/${GH_REPO}/branches?per_page=100" | jq -s 'add | map(.name) | sort | join("\n")')"
+remaining="$(gh api --paginate "repos/${GH_REPO}/branches?per_page=100" | jq -r -s 'add | map(.name) | sort | join("\n")')"
 [[ "${remaining}" == "main" ]] || {
   echo "Branch cleanup incomplete. Remaining branches:" >&2
   printf '%s\n' "${remaining}" >&2
