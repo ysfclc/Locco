@@ -508,3 +508,49 @@ All runs below are tied to final commit 8e954f2ddaeaf2cbad09afcdacf0191ecf1c8a9e
 - The universal-Offer behavior remains UNVERIFIED until reproduced against a specific installed build and sample. This PR does not claim that classification issue is fixed.
 - PR #35 and its dependency stack remain draft/unmerged; no independent review is recorded.
 - Next: install the isolated 0.3.2 debug preview beside the prior install, manually exercise Home → evidence inspector, Library search/pagination/detail/back navigation, and Activity observer controls. Record any device error stack and screenshots. Keep both old and new local data untouched. After independent review and complete dependency-stack acceptance, plan safe merge/release in dependency order; do not bypass the accepted-main-history or protected release-signing gate.
+
+
+## Update — LOC-0036 Library navigation continuity and 0.3.3 preview (2026-12-06)
+
+### PR #37 dependency and implementation
+
+- [PR #37](https://github.com/ysfclc/Locco/pull/37) is draft/open/unmerged, branch \`fix/locco-library-context-search-v1\`.
+- Final PR #37 head: \`80774b66ad86b0149f46c237245ff15e1244a590\`.
+- It is based on the exact evidence-inspector head \`8e954f2ddaeaf2cbad09afcdacf0191ecf1c8a9e\`; the dependency stack remains unmerged.
+- Feedback issue: [LOC-0036](https://github.com/ysfclc/Locco/issues/36), open. LOC identifier correctly matches GitHub issue number/title.
+
+Implemented:
+- Library evidence \`LazyListState\` is hoisted into the parent workspace, above the secondary-route content switch.
+- The same state is passed through \`LibraryScreen\` into \`TimelineScreen\`, preserving the visible Library item and offset while the evidence inspector is open.
+- Changing search query scrolls the viewport to the top, clears prior results/cursor and increments the existing load generation. The 220 ms debounce and generation guard remain in place.
+- An empty failed load displays an explicit load-error state, not the successful no-results message.
+- Added \`docs/product/locco-library-context-navigation.md\` with state ownership, data boundaries and manual acceptance checklist.
+- Preview identity advanced to package \`com.locco.app.debug.preview033\`, versionCode 6, versionName \`0.3.3-library-context\`. Release application ID remains \`com.locco.app\`.
+
+### Exact final verification
+
+All required CI workflows completed successfully on final SHA \`80774b66ad86b0149f46c237245ff15e1244a590\`:
+
+- Android debug APK workflow \`47607046958\`: PASS.
+- Rust native build, Gradle configuration, APK assembly and artifact upload: PASS.
+- Android unit tests: PASS.
+- Emulator instrumentation: PASS — 40 tests, 0 skipped, 0 failed.
+- Security/policy workflow \`47607046966\`: PASS — dependency policy, Rust dependency audit, hostile ZIP tests, passive observation contract, actionlint, foundation structure and secret scan.
+- Change-governance workflow \`47607059155\`: PASS — required PR evidence and linked feedback issue validation.
+- Fresh artifact \`locco-debug-apk\`, artifact ID \`15969945574\`.
+- APK SHA-256 \`8135b311a1d478d16114a53eeebc50a01c2a833813ee80d9f72bbce0ede4564c\`.
+- Direct binary manifest inspection: package \`com.locco.app.debug.preview033\`, versionCode \`6\`, versionName \`0.3.3-library-context\`.
+- Compiled DEX contains the new Library error-state strings. APK extracted and hash/manifest verified in the working container.
+
+### Install safety and acceptance boundary
+
+- New debug package \`.debug.preview033\` can coexist with the prior \`.debug.preview032\` preview. Separate package means separate app-local storage; it does not inherit the 0.3.2 database.
+- This is not a release-signed APK or in-place update. Release application ID remains \`com.locco.app\`.
+- Manual Library scroll restoration/search viewport/error-state acceptance is NOT RUN.
+- Physical Redmi Note 12 Pro 5G / Android 14 acceptance is NOT RUN.
+- No independent review, merge to main, or release is claimed.
+- The universal-Offer behavior remains UNVERIFIED until reproduced against a specific installed build and sample.
+
+### Next session
+
+Install 0.3.3 beside the existing previews without uninstalling them. Exercise Library scrolling, open an evidence record, return and verify the same item/offset. Change search while scrolled down and verify the viewport resets to the top. Exercise empty, no-match, loading and database-error states. Keep prior local app data intact; record screenshots and exact errors. Continue to treat physical-device acceptance and independent review as open gates.
