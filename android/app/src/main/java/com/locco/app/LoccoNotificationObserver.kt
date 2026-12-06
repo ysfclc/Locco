@@ -23,11 +23,22 @@ class LoccoNotificationObserver : NotificationListenerService() {
         worker = Handler(workerThread.looper)
     }
 
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        ObservationSourceHealth.markConnected(this, ObservationAdapter.NOTIFICATIONS)
+    }
+
+    override fun onListenerDisconnected() {
+        ObservationSourceHealth.markDisconnected(this, ObservationAdapter.NOTIFICATIONS)
+        super.onListenerDisconnected()
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val packageName = sbn.packageName ?: return
         val prefs = getSharedPreferences(OBSERVER_PREFS, MODE_PRIVATE)
         val initialAllowlist = prefs.getStringSet(OBSERVED_PACKAGES_KEY, emptySet()) ?: emptySet()
         if (packageName !in initialAllowlist) return
+        ObservationSourceHealth.markCallbackReceived(this, ObservationAdapter.NOTIFICATIONS)
 
         val postedAt = sbn.postTime
         val category = sbn.notification.category?.take(80)
@@ -59,6 +70,10 @@ class LoccoNotificationObserver : NotificationListenerService() {
                 } finally {
                     database.close()
                 }
+            }.onSuccess {
+                ObservationSourceHealth.markWriteSucceeded(applicationContext, ObservationAdapter.NOTIFICATIONS)
+            }.onFailure {
+                ObservationSourceHealth.markStorageWriteFailed(applicationContext, ObservationAdapter.NOTIFICATIONS)
             }
         }
     }
@@ -81,6 +96,7 @@ class LoccoNotificationObserver : NotificationListenerService() {
     }
 
     override fun onDestroy() {
+        ObservationSourceHealth.markDisconnected(this, ObservationAdapter.NOTIFICATIONS)
         if (::workerThread.isInitialized) workerThread.quitSafely()
         super.onDestroy()
     }

@@ -34,6 +34,7 @@ class LoccoAccessibilityObserver : AccessibilityService(),
         worker = Handler(workerThread.looper)
         prefs.registerOnSharedPreferenceChangeListener(this)
         applyObservationScope()
+        ObservationSourceHealth.markConnected(this, ObservationAdapter.ACCESSIBILITY)
     }
 
     override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences?, key: String?) {
@@ -68,6 +69,7 @@ class LoccoAccessibilityObserver : AccessibilityService(),
         val sourcePackage = event.packageName?.toString() ?: return
         if (sourcePackage == packageName || !isCaptureEnabled(prefs)) return
         if (sourcePackage !in selectedPackages(prefs)) return
+        ObservationSourceHealth.markCallbackReceived(this, ObservationAdapter.ACCESSIBILITY)
 
         val eventType = when (event.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> "screen_state_changed"
@@ -156,6 +158,10 @@ class LoccoAccessibilityObserver : AccessibilityService(),
                 } finally {
                     database.close()
                 }
+            }.onSuccess {
+                ObservationSourceHealth.markWriteSucceeded(applicationContext, ObservationAdapter.ACCESSIBILITY)
+            }.onFailure {
+                ObservationSourceHealth.markStorageWriteFailed(applicationContext, ObservationAdapter.ACCESSIBILITY)
             }
         }
     }
@@ -218,6 +224,7 @@ class LoccoAccessibilityObserver : AccessibilityService(),
     }
 
     override fun onDestroy() {
+        ObservationSourceHealth.markDisconnected(this, ObservationAdapter.ACCESSIBILITY)
         if (::prefs.isInitialized) prefs.unregisterOnSharedPreferenceChangeListener(this)
         if (::workerThread.isInitialized) workerThread.quitSafely()
         super.onDestroy()

@@ -194,3 +194,14 @@ Components must consume `MaterialTheme.colorScheme`, `MaterialTheme.typography`,
 **What state is missing?** The current screens do not yet expose an explicit unclassified review flow or type-specific entity detail. Complete component state, light/dark, adaptive, accessibility and screenshot audits remain pending.
 
 **Assumptions requiring product confirmation:** The V1 discriminator set above is derived from the acquisition paths present in current main and ADR-0014. It intentionally excludes speculative CRM entities. The exact desired set of user-level semantic entities beyond these observed source types remains a product decision; do not silently add offer/task/transaction categories.
+
+
+## 2026-12-05 implementation status
+
+This blueprint is now complemented by [the native workspace audit and implementation contract](locco-native-workspace-audit.md).
+
+- PR #26 introduced the token source and initial blueprint but did not change app screens.
+- PR #32 now provides explicit Note/Link/Unclassified capture, a provenance-backed Review route, append-only correction decisions and timeline semantic status. Its exact-head Android, unit, instrumentation (38/38), security/policy and governance checks pass.
+- The token file is being brought into the main capture-integration stack as part of the next native workspace milestone. It is not yet the active app theme.
+- The proposed Home/Library/Activity information architecture remains a design target until implemented and visually/accessibility reviewed.
+- No physical-device visual acceptance, independent review, release APK or full workspace redesign is claimed.

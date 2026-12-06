@@ -2,12 +2,18 @@ package com.locco.app
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.SharedPreferences
+import android.os.Handler
+import android.os.Looper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.Settings
 import android.provider.Settings.Secure
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -17,11 +23,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
+
+private enum class ActivitySection { Sources, History }
 
 private data class InstalledAppSource(val packageName: String, val label: String, val version: String)
 
@@ -29,6 +40,28 @@ private data class InstalledAppSource(val packageName: String, val label: String
 internal fun ObserverScreen() {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(LoccoNotificationObserver.OBSERVER_PREFS, Context.MODE_PRIVATE) }
+    var notificationHealth by remember { mutableStateOf(ObservationSourceHealth.read(context, ObservationAdapter.NOTIFICATIONS)) }
+    var accessibilityHealth by remember { mutableStateOf(ObservationSourceHealth.read(context, ObservationAdapter.ACCESSIBILITY)) }
+    val healthPreferences = remember(context) {
+        context.getSharedPreferences(ObservationSourceHealth.PREFERENCES_FILE, Context.MODE_PRIVATE)
+    }
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    DisposableEffect(healthPreferences, mainHandler) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            mainHandler.post {
+                if (key == null || key.startsWith("notifications.")) {
+                    notificationHealth = ObservationSourceHealth.read(context, ObservationAdapter.NOTIFICATIONS)
+                }
+                if (key == null || key.startsWith("accessibility.")) {
+                    accessibilityHealth = ObservationSourceHealth.read(context, ObservationAdapter.ACCESSIBILITY)
+                }
+            }
+        }
+        healthPreferences.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { healthPreferences.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    var section by remember { mutableStateOf(ActivitySection.History) }
+    val historyListState = rememberLazyListState()
     var selected by remember {
         mutableStateOf(prefs.getStringSet(LoccoNotificationObserver.OBSERVED_PACKAGES_KEY, emptySet())?.toSet() ?: emptySet())
     }
@@ -53,6 +86,33 @@ internal fun ObserverScreen() {
     val scope = rememberCoroutineScope()
     val apps = remember(context) { discoverLaunchableApps(context.packageManager, context.packageName) }
     val labels = remember(apps) { apps.associate { it.packageName to it.label } }
+
+    val lifecycleOwner = context as? LifecycleOwner
+
+    // Android settings are external to Locco. Reconcile their actual grants when
+    // this screen returns to the foreground, without importing history or writing data.
+    DisposableEffect(lifecycleOwner, prefs) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                notificationAccess = notificationAccessEnabled(context)
+                usageAccess = UsageStatsObserver.hasAccess(context)
+                accessibilityAccess = accessibilityServiceEnabled(context)
+                contentCaptureEnabled = prefs.getBoolean(
+                    LoccoNotificationObserver.CAPTURE_NOTIFICATION_CONTENT_KEY,
+                    false
+                )
+                uiCaptureEnabled = prefs.getBoolean(
+                    LoccoNotificationObserver.CAPTURE_UI_OBSERVATIONS_KEY,
+                    false
+                )
+                notificationHealth = ObservationSourceHealth.read(context, ObservationAdapter.NOTIFICATIONS)
+                accessibilityHealth = ObservationSourceHealth.read(context, ObservationAdapter.ACCESSIBILITY)
+            }
+        }
+        lifecycleOwner?.lifecycle?.addObserver(observer)
+        onDispose { lifecycleOwner?.lifecycle?.removeObserver(observer) }
+    }
+
 
     fun selectApp(packageName: String, enabled: Boolean) {
         selected = if (enabled) selected + packageName else selected - packageName
@@ -104,19 +164,28 @@ internal fun ObserverScreen() {
     }
     val selectedNames = apps.filter { it.packageName in selected }.map { it.label }
 
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text("Captured events", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+    Column(Modifier.fillMaxSize()) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Text("Activity", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
             Text(
-                "A private timeline from the apps you choose. Locco records only signals Android makes available.",
+                "Understand what Locco can observe, what it has recorded, and which sources are enabled.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-
+        TabRow(selectedTabIndex = if (section == ActivitySection.Sources) 0 else 1) {
+            Tab(selected = section == ActivitySection.Sources, onClick = { section = ActivitySection.Sources }, text = { Text("Sources") })
+            Tab(selected = section == ActivitySection.History, onClick = { section = ActivitySection.History }, text = { Text("History") })
+        }
+        when (section) {
+            ActivitySection.Sources -> Column(
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -134,15 +203,19 @@ internal fun ObserverScreen() {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Metric(selected.size.toString(), "Apps", Modifier.weight(1f))
                     Metric(events.size.toString(), "Events", Modifier.weight(1f))
-                    Metric(imported.toString(), "Context", Modifier.weight(1f))
+                    Metric(imported.toString(), "Transitions", Modifier.weight(1f))
                 }
                 Text(
-                    "App history is imported on refresh. Notification receipts arrive separately when Android allows them.",
+                    "UsageEvents transitions are queried only on Refresh; the count is transitions submitted to the deduplicating store, not guaranteed new rows. Notification receipts arrive separately when Android delivers them.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
+
+        Text("Adapter activity", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        AdapterHealthCard("Notification listener", notificationHealth)
+        AdapterHealthCard("Accessibility observer", accessibilityHealth)
 
         Text("Connect Android signals", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         PermissionCard(
@@ -301,29 +374,53 @@ internal fun ObserverScreen() {
             )
         }
 
+            }
+            ActivitySection.History -> Column(
+                Modifier.weight(1f).fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Recent activity", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.weight(1f))
-            Text("${events.size} shown", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("Recent activity", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("${events.size} signals loaded", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (refreshing) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+            else OutlinedButton(onClick = ::refresh) { Text("Refresh") }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         if (events.isEmpty()) {
-            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text(if (selected.isEmpty()) "Choose your first app" else "Your timeline is ready", fontWeight = FontWeight.SemiBold)
-                    Text(
-                        if (selected.isEmpty()) "Select an app and enable the Android signal you want to collect."
-                        else "Use a selected app and wait for a notification, or share/capture content explicitly. App visibility transitions are retained as context, not displayed as standalone events.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    if (selected.isEmpty()) Button(onClick = { choosingApps = true }) { Text("Choose apps") }
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                if (refreshing) {
+                    CircularProgressIndicator()
+                } else {
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Text(if (selected.isEmpty()) "No sources selected yet" else "No observed signals yet", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                if (selected.isEmpty()) "Open Sources to choose apps and enable the Android signals you want to collect."
+                                else "Use a selected app and wait for a notification, or an accessible screen event. App visibility transitions are retained as context, not displayed as standalone events.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (selected.isEmpty()) Button(onClick = { section = ActivitySection.Sources }) { Text("Configure sources") }
+                        }
+                    }
                 }
             }
         } else {
-            events.forEach { event -> ActivityCard(event, labels[event.sourcePackage] ?: event.sourcePackage) { inspectedEvent = event } }
+            LazyColumn(
+                state = historyListState,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(bottom = 18.dp)
+            ) {
+                items(events, key = { it.id }) { event ->
+                    ActivityCard(event, labels[event.sourcePackage] ?: event.sourcePackage) { inspectedEvent = event }
+                }
+            }
         }
-        Spacer(Modifier.height(18.dp))
+            }
+        }
     }
 
     inspectedEvent?.let { event ->
@@ -453,6 +550,41 @@ internal fun ObserverScreen() {
                 TextButton(onClick = { showUiDisclosure = false }) { Text("Cancel") }
             }
         )
+    }
+}
+
+@Composable
+private fun AdapterHealthCard(title: String, health: ObservationAdapterHealth) {
+    val connection = when (health.connectionEvent()) {
+        AdapterConnectionEvent.NEVER_REPORTED -> "No connection callback recorded"
+        AdapterConnectionEvent.CONNECTED -> "Last lifecycle event: connected"
+        AdapterConnectionEvent.DISCONNECTED -> "Last lifecycle event: disconnected"
+    }
+    val connectionAt = when (health.connectionEvent()) {
+        AdapterConnectionEvent.NEVER_REPORTED -> null
+        AdapterConnectionEvent.CONNECTED -> health.lastConnectedAt
+        AdapterConnectionEvent.DISCONNECTED -> health.lastDisconnectedAt
+    }
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            EventDetailLine("Connection history", connectionAt?.let {
+                "$connection · ${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it))}"
+            } ?: connection)
+            EventDetailLine("Last callback received", health.lastCallbackAt?.let {
+                DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it))
+            } ?: "No callback recorded yet")
+            EventDetailLine("Last storage write completed", health.lastWriteSucceededAt?.let {
+                DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it))
+            } ?: "No successful write recorded yet")
+            if (health.hasUnresolvedStorageError()) {
+                Text(
+                    "A storage write failed at ${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(requireNotNull(health.lastStorageErrorAt)))}. A later successful write will clear this warning.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+        }
     }
 }
 

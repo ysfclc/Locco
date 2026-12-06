@@ -19,6 +19,39 @@ internal object NativeBridge {
     external fun nativeSchemaVersion(): Int
     external fun nativeMigrationStatementCount(version: Int): Int
     external fun nativeMigrationStatement(version: Int, index: Int): String?
+    external fun nativeValidateCaptureClassification(
+        evidenceId: String,
+        targetKind: String?,
+        payloadFields: Array<String?>,
+        method: String?,
+        confidenceBasisPoints: Int,
+        reviewState: String,
+        reason: String?
+    ): String?
+
+    /**
+     * Returns an empty string only when the Rust kernel validates the complete
+     * typed classification. A missing native response fails closed.
+     */
+    fun validateCaptureClassification(
+        evidenceId: String,
+        targetKind: String?,
+        payloadFields: Array<String?>,
+        method: String?,
+        confidenceBasisPoints: Int,
+        reviewState: String,
+        reason: String?
+    ): String {
+        return nativeValidateCaptureClassification(
+            evidenceId,
+            targetKind,
+            payloadFields,
+            method,
+            confidenceBasisPoints,
+            reviewState,
+            reason
+        ) ?: "Rust capture validator returned no response"
+    }
 
     fun databaseSchemaVersion(): Int {
         val version = nativeSchemaVersion()
