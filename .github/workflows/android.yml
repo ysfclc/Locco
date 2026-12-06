@@ -1,4 +1,4 @@
-name: Android debug APK
+name: Android build, tests and signed production APK
 
 on:
   push:
@@ -144,9 +144,114 @@ jobs:
             exit 1
           }
 
-      - name: Upload debug APK
+  production:
+    name: Build signed installable APK
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: android-release
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout tested source
+        uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3 # v6.0.0
+
+      - name: Cache Cargo registry and build output
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            core/target
+          key: ${{ runner.os }}-rust-1.86-${{ hashFiles('core/Cargo.toml', 'core/**/Cargo.toml', 'core/Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-rust-1.86-
+
+      - name: Check release signing secrets
+        env:
+          KEYSTORE: ${{ secrets.LOCCO_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.LOCCO_KEYSTORE_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$KEYSTORE" || -z "$KEYSTORE_PASSWORD" ]]; then
+            echo "Production APK signing secrets are unavailable in android-release." >&2
+            exit 2
+          fi
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
+        with:
+          toolchain: 1.86.0
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - name: Install Android SDK and NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          set -o pipefail
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --version 4.1.2 --locked
+
+      - name: Build Rust libraries for production
+        working-directory: core
+        run: cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o ../android/app/src/main/jniLibs build --release -p locco-ffi
+
+      - name: Set up Java 17
+        uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Configure Gradle
+        uses: gradle/actions/setup-gradle@4d9f0ba0025fe599b4ebab900eb7f3a1d93ef4c2 # v5.0.0
+        with:
+          gradle-version: "8.13"
+
+      - name: Assemble production APK
+        run: gradle -p android --no-daemon assembleRelease
+
+      - name: Sign and verify production APK
+        env:
+          KEYSTORE_B64: ${{ secrets.LOCCO_KEYSTORE_BASE64 }}
+          LOCCO_KEYSTORE_PASSWORD: ${{ secrets.LOCCO_KEYSTORE_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          KEYSTORE_PATH="$(mktemp "$RUNNER_TEMP/locco-release-XXXXXX.jks")"
+          trap 'rm -f "$KEYSTORE_PATH"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$KEYSTORE_PATH"
+          chmod 600 "$KEYSTORE_PATH"
+          mkdir -p dist
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign \
+            --ks "$KEYSTORE_PATH" \
+            --ks-pass env:LOCCO_KEYSTORE_PASSWORD \
+            --key-pass env:LOCCO_KEYSTORE_PASSWORD \
+            --out dist/locco-production.apk \
+            android/app/build/outputs/apk/release/app-release-unsigned.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose dist/locco-production.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs dist/locco-production.apk > dist/SIGNING-CERTIFICATE.txt
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging dist/locco-production.apk > dist/APK-METADATA.txt
+          grep -F "package: name='com.locco.app' versionCode='6' versionName='0.3.8'" dist/APK-METADATA.txt
+          EXPECTED_CERT_SHA256="1c339debcdb995bc7c73fc92e5feb3cfab90528afb122baacb1400633f8cc400"
+          grep -F "Signer #1 certificate SHA-256 digest: $EXPECTED_CERT_SHA256" dist/SIGNING-CERTIFICATE.txt
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            unzip -l dist/locco-production.apk | grep -F "lib/$abi/liblocco_ffi.so"
+          done
+          sha256sum dist/locco-production.apk > dist/SHA256SUMS.txt
+
+      - name: Upload installable production APK
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: locco-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: locco-production-apk
+          path: dist/
           if-no-files-found: error
+          retention-days: 30
