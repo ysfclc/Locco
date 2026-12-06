@@ -13,15 +13,15 @@ android {
         applicationId = "com.locco.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "0.3.5-activity-workspace"
+        versionCode = 9
+        versionName = "0.3.6-source-health"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
 
     buildFeatures { compose = true }
     buildTypes {
-        debug { applicationIdSuffix = ".debug.preview035" }
+        debug { applicationIdSuffix = ".debug.preview036" }
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
