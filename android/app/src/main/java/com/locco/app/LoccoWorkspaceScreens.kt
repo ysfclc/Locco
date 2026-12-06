@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -189,6 +190,7 @@ internal fun LibraryScreen(
     sessionError: String?,
     hasMore: Boolean,
     searchQuery: String,
+    listState: LazyListState,
     onSearchQueryChange: (String) -> Unit,
     onRefresh: () -> Unit,
     onLoadOlder: () -> Unit,
@@ -217,6 +219,7 @@ internal fun LibraryScreen(
                 error = error,
                 hasMore = hasMore,
                 searchQuery = searchQuery,
+                listState = listState,
                 onSearchQueryChange = onSearchQueryChange,
                 onRefresh = onRefresh,
                 onLoadOlder = onLoadOlder,
