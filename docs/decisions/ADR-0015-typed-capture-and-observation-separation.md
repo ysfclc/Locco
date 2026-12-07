@@ -142,3 +142,9 @@ The current Android schema is version 8. Any persistence implementation requires
 ## Known unknown
 
 The exact APK/version/SHA and screen on which the user observed universal offer classification have not been identified. Current main source does not reproduce the behavior. That discrepancy remains open under LOC-0025 and must be reconciled before declaring the reported defect fixed.
+
+## Current-main implementation update — 2026-12-07
+
+The implementation-boundary text above describes the original ADR change, not the current repository state. Main now contains the schema-v9 append-only classification persistence, bounded Rust/JNI validation, typed Kotlin adapter, Compose capture/share integration, evidence-backed Review flow and append-only explicit-user Note/Link corrections. Shared arbitrary text is kept Unclassified / needs-review unless the user chooses a type.
+
+The reported universal-Offer behavior is still not reproduced against the exact installed APK and input. The typed schema and current source audit are not proof that the user's observed behavior has been fixed. LOC-0025 remains open until the affected build and capture path are identified and tested. Physical-device behavior and independent security review remain separate acceptance gates.
