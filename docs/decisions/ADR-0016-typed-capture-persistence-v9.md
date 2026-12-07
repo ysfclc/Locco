@@ -1,6 +1,6 @@
 # ADR-0016: Persist typed capture interpretations as append-only revisions
 
-**Status:** Implemented in draft PRs #28, #29 and #30; pending independent review  
+**Status:** Implemented on main; schema-v9 typed capture persistence and the Compose capture/review integration are present in the current application. Physical-device acceptance and independent security review remain separate gates.  
 **Date:** 2026-12-05  
 **Owners:** Product + Rust Kernel + Android  
 **Related:** LOC-0025, ADR-0004, ADR-0012, ADR-0015
@@ -89,3 +89,9 @@ Classification rows and supporting evidence links reject in-place updates. A cor
 - The exact APK/version/SHA showing the reported universal-offer behavior remains unknown.
 - The reported behavior is not yet reproduced or proven fixed.
 - Physical-device verification and independent review remain pending.
+
+## Current-main status — 2026-12-07
+
+The historical PR references above record how the decision was implemented. Current main (baseline cb28bdcbca35bdc407b7284c3949385b448a4dec) contains the v9 migration, Rust validation boundary, typed Kotlin persistence adapter, Compose typed capture path, evidence-backed Review route, append-only user corrections and semantic status in Home/Library. The exact current source is not an unmerged PR stack.
+
+The reported universal-Offer behavior is still not verified against the exact installed APK and input. This ADR's database constraints and source audit are not a substitute for reproducing that report on the affected build. Physical Redmi capture/upgrade acceptance and independent security review remain NOT RUN.
