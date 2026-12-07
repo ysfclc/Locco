@@ -67,6 +67,16 @@ class ContextCompilerTest {
     }
 
     @Test
+    fun lexicalMatchingDoesNotTreatSubstringsAsWholeWords() {
+        val unrelated = entry("substring", "Party planning", "A birthday party checklist", 10)
+
+        val result = ContextCompiler.compile("art", listOf(unrelated))
+
+        assertTrue(result.chunks.isEmpty())
+        assertEquals(0, result.matchedEvidenceCount)
+    }
+
+    @Test
     fun blankOrPunctuationOnlyQueriesAreRejected() {
         assertFalse(runCatching { ContextCompiler.compile("  ", emptyList()) }.isSuccess)
         assertFalse(runCatching { ContextCompiler.compile("!!!", emptyList()) }.isSuccess)
