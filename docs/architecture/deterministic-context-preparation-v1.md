@@ -14,10 +14,10 @@ This is a retrieval and preparation capability. It does not answer the user's qu
 4. The compiler tokenizes the query with Unicode letter/number boundaries.
 5. Candidate excerpts are ranked deterministically:
    - exact full-query phrase bonus;
-   - per-term title match;
-   - per-term source locator match;
-   - per-term excerpt match;
-   - per-term source-kind match.
+   - per-term title match (7 points);
+   - per-term source locator match (5 points);
+   - per-term excerpt match (2 points);
+   - per-term source-kind match (1 point).
 6. Duplicate content hashes are collapsed, retaining the newest evidence record and its source reference.
 7. At most 20 evidence chunks are admitted under 55% of the requested context budget.
 8. The UI reports scanned, matched and omitted counts, estimated budget use, matched terms, and each original evidence/source reference.
