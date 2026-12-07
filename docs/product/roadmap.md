@@ -6,9 +6,9 @@ Product, principles, architecture, FFI, Rust workspace, Android shell, iOS plan,
 ## 1 — Local kernel
 **IN PROGRESS:** native session workspace, pure capture kernel, Kotlin unit tests, local SQLite session persistence and legacy preference import. Rust defines platform-neutral Source, Evidence, Entity, Relationship and Event records.
 
-**Implemented in this slice:** Rust owns schema versions 1–8 and ordered SQLite DDL. ABI v2 exposes a bounded caller-buffer C API and Android JNI adapter. Android SQLiteOpenHelper executes those migrations. Version 2 adds note-to-source provenance links; version 5 adds source-linked evidence; version 6 adds a per-session note ordinal. Existing v5 notes are backfilled in the prior deterministic `(created_at,id)` display order, while new writes append transactionally so equal-millisecond captures retain insertion order. SQLCipher-backed storage and Android Keystore key wrapping are implemented.
+**Implemented in this slice:** Rust owns schema versions 1–9 and ordered SQLite DDL. ABI v2 exposes a bounded caller-buffer C API and Android JNI adapter. Android SQLiteOpenHelper executes those migrations. Version 2 adds note-to-source provenance links; version 5 adds source-linked evidence; version 6 adds a per-session note ordinal; version 9 adds typed append-only capture-classification revisions and supporting evidence references. Existing v5 notes are backfilled in the prior deterministic `(created_at,id)` display order, while new writes append transactionally so equal-millisecond captures retain insertion order. SQLCipher-backed storage and Android Keystore key wrapping are implemented.
 
-**Acceptance still required:** prove actual session plaintext is absent from DB/WAL/journal while records reopen correctly; implement a safe, recoverable migration for existing plaintext databases; complete source/evidence CRUD, entity relation operations, append-only event APIs, lexical retrieval and verified export/restore. Sensitive-data readiness remains blocked until migration and security review pass.
+**Acceptance still required:** prove actual session plaintext is absent from DB/WAL/journal while records reopen correctly; implement a safe, recoverable migration for existing plaintext databases; complete source/evidence CRUD, operational entity relation APIs, append-only event APIs, lexical retrieval and verified export/restore. Typed capture classification and append-only correction history are now present in the Android capture/review path. Sensitive-data readiness remains blocked until migration and security review pass.
 
 ## 2 — Acquisition and Android Observation (IN PROGRESS — first vertical slice)
 This is a defining Locco capability, not a generic file-import phase. Build the Android observation subsystem and capability registry: app identity/version, UsageStats/UsageEvents, opt-in NotificationListenerService, scoped Accessibility observation, share/import, intents/App Links and documented provider interfaces. Signals must be persisted as provenance-bearing evidence, interpreted into typed source-neutral events, correlated and surfaced in Locco while the source app is not foregrounded.
@@ -42,3 +42,9 @@ Typed plans, policy, approvals, idempotency, source-specific native handoffs/act
 
 ## 6 — Expansion/iOS
 New sources/platform only after contract parity, permission/privacy review and migration plan. No phase starts without prior acceptance evidence.
+
+## Current-main reconciliation — 2026-12-07
+
+Main at cb28bdcbca35bdc407b7284c3949385b448a4dec contains the Home / Library / Activity workspace, typed capture and Review, evidence search/detail, Activity Sources/History separation, resume-time permission reconciliation and local observation-source health. These are implemented surfaces, not proof of full UX or physical-device acceptance.
+
+The next product work is not to rebuild these foundations. First close user-visible reliability and UX gaps against the existing workflows; then deliver a provenance-inspectable deterministic local context compiler as the first useful intelligence slice. Native browser/DOM, Model Hub/local inference, entity graph and controlled action execution remain explicit larger milestones.
