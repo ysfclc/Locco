@@ -32,7 +32,7 @@ These capabilities must be preserved and tested together. They are not evidence 
 - Native browser, DOM observation/Stitching, rich Model Hub, local inference runtime and provenance-aware context compiler are not complete.
 - Generic capability planning, approval-bound durable execution, cancellation/recovery and postcondition verification are not complete.
 - Export/backup/restore and complete deletion/recovery semantics remain incomplete.
-- Some product/roadmap/traceability documents still describe earlier PR stacks or schema v8 and must be reconciled against current main before they are used as status evidence.
+- Several product/architecture documents previously carried stale PR, schema and version snapshots. This recovery pass now labels historical baselines and records current-main truth in the key roadmap, product contract, traceability, workspace, UX and typed-capture records; issue-by-issue acceptance status still needs reconciliation.
 
 ## Delivery sequence
 
