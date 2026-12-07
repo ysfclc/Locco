@@ -118,6 +118,8 @@ internal fun ContextCompilerScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+        } else {
+            Spacer(Modifier.height(0.dp))
         }
     }
 }
