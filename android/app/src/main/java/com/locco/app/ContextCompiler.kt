@@ -51,8 +51,8 @@ internal object ContextCompiler {
             }.toSet()
             if (matched.isEmpty()) return@mapNotNull null
             val score = matched.sumOf { term ->
-                (if (title.contains(term)) 5 else 0) +
-                    (if (locator.contains(term)) 4 else 0) +
+                (if (title.contains(term)) 7 else 0) +
+                    (if (locator.contains(term)) 5 else 0) +
                     (if (body.contains(term)) 2 else 0) +
                     (if (sourceKind.contains(term)) 1 else 0)
             } + if (body.contains(normalized)) 8 else 0
