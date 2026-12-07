@@ -42,19 +42,20 @@ internal object ContextCompiler {
 
         val ranked = unique.values.mapNotNull { entry ->
             val excerpt = entry.evidence.excerpt?.takeIf(String::isNotBlank) ?: return@mapNotNull null
-            val title = entry.source.title.orEmpty().lowercase(Locale.ROOT)
-            val locator = entry.source.locator.orEmpty().lowercase(Locale.ROOT)
             val body = excerpt.lowercase(Locale.ROOT)
-            val sourceKind = entry.source.kind.lowercase(Locale.ROOT)
+            val titleTerms = termsIn(entry.source.title.orEmpty())
+            val locatorTerms = termsIn(entry.source.locator.orEmpty())
+            val bodyTerms = termsIn(body)
+            val sourceKindTerms = termsIn(entry.source.kind)
             val matched = terms.filter { term ->
-                title.contains(term) || locator.contains(term) || body.contains(term) || sourceKind.contains(term)
+                term in titleTerms || term in locatorTerms || term in bodyTerms || term in sourceKindTerms
             }.toSet()
             if (matched.isEmpty()) return@mapNotNull null
             val score = matched.sumOf { term ->
-                (if (title.contains(term)) 7 else 0) +
-                    (if (locator.contains(term)) 5 else 0) +
-                    (if (body.contains(term)) 2 else 0) +
-                    (if (sourceKind.contains(term)) 1 else 0)
+                (if (term in titleTerms) 7 else 0) +
+                    (if (term in locatorTerms) 5 else 0) +
+                    (if (term in bodyTerms) 2 else 0) +
+                    (if (term in sourceKindTerms) 1 else 0)
             } + if (body.contains(normalized)) 8 else 0
             RankedEvidence(entry, excerpt.take(MAX_EXCERPT_CHARS), matched, score)
         }.sortedWith(
@@ -103,6 +104,9 @@ internal object ContextCompiler {
             estimatedEvidenceTokens = usedTokens
         )
     }
+
+    private fun termsIn(value: String): Set<String> =
+        TOKEN_REGEX.findAll(value.lowercase(Locale.ROOT)).map { it.value }.toSet()
 
     private fun estimateTokens(value: String): Int =
         ((value.toByteArray(StandardCharsets.UTF_8).size + 3) / 4).coerceAtLeast(1)
