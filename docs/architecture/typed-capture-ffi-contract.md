@@ -69,7 +69,7 @@ PR #32 wires the current Compose capture/share caller to the typed persistence a
 - the Review tab displays the latest pending interpretation with original evidence and source provenance;
 - Note/Link review decisions append a new explicit-user revision and require the expected current revision, so stale review actions fail closed.
 
-This integration does not add an automatic classifier, an Offer capture UI, or model authority. Message and Document payloads remain supported by the domain/persistence contract but are not exposed as capture choices yet. The broader Home/Library/Activity redesign, independent review, physical-device verification and reproduction of the reported installed-APK behavior remain pending. The universal-offer issue is not claimed fixed.
+This integration does not add an automatic classifier, an Offer capture UI, or model authority. Message is an explicit Capture composer choice with an optional sender field. Document is exposed when an original shared file is present; its extracted text and original file fingerprint are persisted through the typed document path. The broader Home/Library/Activity redesign, independent review, physical-device verification and reproduction of the reported installed-APK behavior remain pending. The universal-offer issue is not claimed fixed.
 
 ## Current-main status — 2026-12-07
 
