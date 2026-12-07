@@ -13,9 +13,9 @@
 | Durable ID | GitHub record | Subject | Status |
 |---|---|---|---|
 | LOC-0002 | [#2](https://github.com/ysfclc/Locco/issues/2) | Binding product continuity and feedback preservation | Open — governance controls being implemented |
-| LOC-0015 | [#15](https://github.com/ysfclc/Locco/issues/15) | Evidence-backed cross-app activity, inspectable events and consolidated Locco product contract | Open — PR #14 and PR #21 merged; v0.3.0 published; v0.3.1 and physical-device verification pending; cross-app correlation, full action outcomes and product environments remain open |
-| LOC-0019 | [#19](https://github.com/ysfclc/Locco/issues/19) | Proper native adaptive launcher identity, round icon and themed monochrome asset | Open — PR #18 merged as 9bb3907; icon CI passed; v0.3.1 signed release and Redmi launcher acceptance pending |
-| LOC-0020 | [#20](https://github.com/ysfclc/Locco/issues/20) | Scoped, inspectable visible-screen and interaction evidence | Open — PR #21 merged as 1812513; schema v8, all Rust/Android/security/governance CI passed incl. 26 emulator tests; physical-device acceptance pending |
+| LOC-0015 | [#15](https://github.com/ysfclc/Locco/issues/15) | Evidence-backed cross-app activity, inspectable events and consolidated Locco product contract | Open — main is now v0.3.8 with typed capture/review, evidence inspection and scoped observation; physical-device acceptance, cross-app correlation, full action outcomes and broader product environments remain open |
+| LOC-0019 | [#19](https://github.com/ysfclc/Locco/issues/19) | Proper native adaptive launcher identity, round icon and themed monochrome asset | Open — launcher identity is present in current main and v0.3.8; physical Redmi launcher acceptance remains NOT RUN |
+| LOC-0020 | [#20](https://github.com/ysfclc/Locco/issues/20) | Scoped, inspectable visible-screen and interaction evidence | Open — scoped Accessibility observation remains on main alongside schema v9; automated CI passed on recorded heads; physical-device source-app and revocation acceptance remain NOT RUN |
 
 ## Rules
 
@@ -27,3 +27,8 @@
 6. Search this issue database and Git history before starting adjacent work.
 
 An item is not absent merely because it is missing from this page. Query the linked GitHub issue views.
+
+## Current recovery
+
+- [LOC-0045 / #45 — Product recovery](https://github.com/ysfclc/Locco/issues/45) records the user's direction to recover product outcomes and links the first implementation PR [#46](https://github.com/ysfclc/Locco/pull/46).
+- The canonical issue list remains GitHub Issues. This register is a navigation aid only; individual issues and their acceptance criteria remain authoritative.
