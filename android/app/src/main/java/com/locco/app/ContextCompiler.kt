@@ -34,7 +34,10 @@ internal object ContextCompiler {
         val unique = linkedMapOf<String, TimelineEntry>()
         candidates.forEach { entry ->
             val key = entry.evidence.contentHash?.takeIf(String::isNotBlank) ?: entry.evidence.id
-            unique.putIfAbsent(key, entry)
+            val existing = unique[key]
+            if (existing == null || entry.evidence.capturedAt > existing.evidence.capturedAt) {
+                unique[key] = entry
+            }
         }
 
         val ranked = unique.values.mapNotNull { entry ->
