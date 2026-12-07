@@ -1,0 +1,61 @@
+# Deterministic local context preparation — v1
+
+## User outcome
+
+A user can describe a topic or task and ask Locco to prepare relevant material already preserved in the encrypted library. The result is a bounded evidence pack with direct provenance back to the original records.
+
+This is a retrieval and preparation capability. It does not answer the user's question and it does not imply that a language model is running.
+
+## Flow
+
+1. User opens **Prepare context** from Home.
+2. User enters a question or topic.
+3. Locco reads at most the 500 most recent records through the existing timeline API.
+4. The compiler tokenizes the query with Unicode letter/number boundaries.
+5. Candidate excerpts are ranked deterministically:
+   - exact full-query phrase bonus;
+   - per-term title match;
+   - per-term source locator match;
+   - per-term excerpt match;
+   - per-term source-kind match.
+6. Duplicate content hashes are collapsed, retaining the newest evidence record and its source reference.
+7. At most 20 evidence chunks are admitted under 55% of the requested context budget.
+8. The UI reports scanned, matched and omitted counts, estimated budget use, matched terms, and each original evidence/source reference.
+9. The user can open the original evidence detail from every included chunk.
+
+## Trust boundaries
+
+- All retrieval runs on-device against the encrypted local database.
+- No evidence text is sent to telemetry, a remote API, or a model runtime.
+- The compiler does not infer entities, classify sensitive content, generate summaries, or produce factual answers.
+- Evidence excerpts are treated as source material, not verified claims.
+- The UI explicitly says that no model has been called.
+- Every included excerpt retains its evidence ID, source ID, source title/kind, locator and capture timestamp.
+
+## Limits
+
+- Corpus: 500 most recent timeline records per run. This is a known bounded v1 limitation, not full-library search.
+- Query: maximum 512 UTF-8 bytes.
+- Excerpt: maximum 1,200 characters per chunk.
+- Chunks: maximum 20.
+- Budget: 55% of the supplied context-token budget reserved for evidence.
+- Token estimates: UTF-8 byte estimate (ceil(bytes / 4)), not tokenizer-exact.
+- Ranking: lexical only; no semantic embedding or AI model.
+
+## Acceptance checks
+
+- Ranking is deterministic and title/locator matches outrank body-only matches.
+- Duplicate content hashes retain the newest evidence record.
+- Evidence token budget is never exceeded.
+- Evidence without a readable excerpt is not included.
+- Invalid or punctuation-only queries fail with a visible error.
+- Included records can be opened in the existing evidence inspector.
+- Existing package identity, schema, capture flows and observer permissions remain unchanged.
+
+## Next stages (not implemented by v1)
+
+1. Full-corpus incremental index with stable pagination and deletion invalidation.
+2. User-controlled context pinning and explicit inclusion/exclusion.
+3. Entity resolution with confidence and source provenance.
+4. Model adapter behind explicit user consent, with schema-constrained output and uncertainty states.
+5. Evaluation harness measuring retrieval precision, coverage, duplicate leakage, truncation and provenance integrity.
