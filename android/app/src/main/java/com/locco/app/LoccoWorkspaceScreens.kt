@@ -50,36 +50,37 @@ internal fun HomeScreen(
             Text("Capture something", style = MaterialTheme.typography.labelLarge)
         }
 
-        Card(
-            Modifier.fillMaxWidth().clickable(onClick = onOpenReview),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-        ) {
-            Row(
-                Modifier.fillMaxWidth().padding(LoccoSpace.x4),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LoccoSpace.x3)
+        val reviewSummary = homeReviewSummary(reviewCount)
+        if (reviewSummary.isVisible) {
+            Card(
+                Modifier.fillMaxWidth().clickable(onClick = onOpenReview),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
-                Icon(
-                    painterResourceCompat(R.drawable.ic_review),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(28.dp)
-                )
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(LoccoSpace.x1)) {
-                    Text("Review", style = MaterialTheme.typography.titleMedium)
+                Row(
+                    Modifier.fillMaxWidth().padding(LoccoSpace.x4),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LoccoSpace.x3)
+                ) {
+                    Icon(
+                        painterResourceCompat(R.drawable.ic_review),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(28.dp)
+                    )
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(LoccoSpace.x1)) {
+                        Text("Review", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            reviewSummary.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     Text(
-                        if (reviewCount == 0) "Nothing is waiting for a decision."
-                        else if (reviewCount > 100) "100+ items need your judgement."
-                        else "$reviewCount item${if (reviewCount == 1) "" else "s"} need your judgement.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        reviewSummary.countLabel,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
-                Text(
-                    if (reviewCount == 0) "Open" else if (reviewCount > 100) "100+" else reviewCount.toString(),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
             }
         }
 

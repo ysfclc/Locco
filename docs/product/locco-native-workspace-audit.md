@@ -1,6 +1,6 @@
 # Locco native workspace — baseline audit and implementation contract
 
-**Status:** implementation plan for PR #33; not a claim that the redesign is complete  
+**Status:** historical audit of the PR #32/#33 baseline. The current-main reconciliation below supersedes its implementation-status statements; this document remains useful for the original target architecture.  
 **Baseline:** PR #32 head `d18a6ebdd66346d6cc09276c9e1dadd681767cf9`  
 **Related:** LOC-0024, LOC-0025, PRs #26 and #32, `locco-product-contract.md`, `locco-ux-recovery-blueprint.md`
 
@@ -150,3 +150,23 @@ Secondary destinations/routes:
 ## 10. Current implementation truth
 
 PR #32 provides a passing functional capture/review slice at `d18a6ebdd66346d6cc09276c9e1dadd681767cf9`: Android debug build, unit tests, 38 emulator instrumentation tests, security/policy and governance all pass. PR #26's design tokens and blueprint are still in a separate draft branch. The UX redesign described here has not yet been implemented or visually accepted. No physical-device test or release APK is claimed.
+
+## 11. Current-main reconciliation — 2026-12-07
+
+The sections above describe the earlier PR #32/#33 baseline and must not be read as a description of today's main branch. A source audit of main at cb28bdcbca35bdc407b7284c3949385b448a4dec confirms:
+
+- The shell now has Home / Library / Activity primary navigation, a global capture action, and secondary Capture, Review, Evidence detail and Settings routes.
+- LoccoTheme is applied at the app root with persisted System / Light / Dark appearance.
+- Capture uses typed Note / Link / Message / Document / Unclassified intent and the schema-v9 classification persistence path. Shared arbitrary text enters Review instead of being silently assigned a semantic type.
+- Home surfaces recent evidence and pending review; Library supports evidence search/paging, sessions, clickable evidence details and classification history.
+- Activity separates Sources and History, rechecks permission/consent state on resume, and shows local observation-source health for notification and Accessibility adapters.
+- Observer health records lifecycle/callback/write timestamps and bounded storage-error state without retaining captured text or raw exception messages.
+
+Still not complete or not device-verified:
+
+- This is not a full visual/accessibility acceptance. Exact emulator screenshots, font scaling, TalkBack, contrast, responsive layouts and the physical Redmi walkthrough remain to be recorded.
+- The full entity/relationship workspace, native browser, DOM observation/Stitching, rich Model Hub, local inference/context compiler and generic durable action engine are not complete.
+- The reported universal Offer behavior remains unverified against the exact APK and input; schema-v9 prevents unsafe generic promotion but does not prove the user's installed-build report has been reproduced.
+- Export/backup/restore and complete deletion/recovery semantics remain incomplete.
+
+The next recovery work must build on this current implementation, not replay the old PR #32/#33 stack or treat its earlier baseline as current.

@@ -1,6 +1,6 @@
 # Typed capture validation and persistence contract
 
-**Status:** Implemented in draft PRs #29 and #30; pending independent review  
+**Status:** Implemented on main. The PR references below are historical implementation notes; current Compose capture/review integration is on main. Physical-device and independent security acceptance remain separate gates.  
 **Date:** 2026-12-05  
 **Related:** LOC-0025, ADR-0015, ADR-0016
 
@@ -69,4 +69,10 @@ PR #32 wires the current Compose capture/share caller to the typed persistence a
 - the Review tab displays the latest pending interpretation with original evidence and source provenance;
 - Note/Link review decisions append a new explicit-user revision and require the expected current revision, so stale review actions fail closed.
 
-This integration does not add an automatic classifier, an Offer capture UI, or model authority. Message and Document payloads remain supported by the domain/persistence contract but are not exposed as capture choices yet. The broader Home/Library/Activity redesign, independent review, physical-device verification and reproduction of the reported installed-APK behavior remain pending. The universal-offer issue is not claimed fixed.
+This integration does not add an automatic classifier, an Offer capture UI, or model authority. Message is an explicit Capture composer choice with an optional sender field. Document is exposed when an original shared file is present; its extracted text and original file fingerprint are persisted through the typed document path. The broader Home/Library/Activity redesign, independent review, physical-device verification and reproduction of the reported installed-APK behavior remain pending. The universal-offer issue is not claimed fixed.
+
+## Current-main status — 2026-12-07
+
+Main at cb28bdcbca35bdc407b7284c3949385b448a4dec includes the typed Rust validation boundary, Kotlin persistence adapter, SQLCipher append-only classification revisions and Compose capture/review integration. The current UI exposes Note, Link, Unclassified and the existing Message/Document pathways as supported by their typed contracts; no automatic classifier or model authority is introduced.
+
+The universal-Offer report remains unverified against the exact installed APK/input. Physical Redmi verification and independent security review are NOT RUN. Do not treat the original PR #29/#30 status wording above as current branch status.

@@ -163,7 +163,7 @@ The original brainstorm identifies these projects as sources of selective ideas,
 
 No donor's current implementation is assumed complete or copied without source, licence, test and security review. Locco remains one independent application.
 
-## 8. Implementation truth at the 2026-11-28 v0.3.1 main candidate
+## 8. Historical implementation truth at the 2026-11-28 v0.3.1 main candidate
 
 The v0.2.2 release is the foundation baseline. Main includes the original notification-evidence implementation (PR #14), the native launcher identity (PR #18 / commit `9bb3907`) and the first visible-UI evidence adapter (PR #21 / commit `18125137e057dd42220d1948af3290e1e8b49970`). Current Android configuration is applicationId `com.locco.app`, versionCode 4 and versionName `0.3.1-inspectable-evidence`. The established signing identity is unchanged.
 
@@ -188,3 +188,11 @@ A capability is not complete because a screen or class exists. It is complete on
 - physical-device-only behavior is labelled NOT RUN until actually tested.
 
 A green build proves the build, not the full product vision. Product completion is measured against this contract and the traceability matrix, not the number of screens or commits.
+
+## 10. Current-main implementation truth — 2026-12-07
+
+The 2026-11-28 section above is historical and does not describe the current release candidate. Main at cb28bdcbca35bdc407b7284c3949385b448a4dec is configured as com.locco.app versionCode 6 / versionName 0.3.8. It includes typed Note/Link/Message/Document/Unclassified capture, Rust-owned schema v9 append-only classification history, a provenance-backed Review route, Home/Library/Activity navigation, evidence search/detail, Activity Sources/History, permission-state reconciliation on resume and local observation-source health.
+
+The following product-contract capabilities remain incomplete or only partial: operational entity identity/relationships/claim history; native browser and DOM Stitching; rich Model Hub and local inference; provenance-aware context compilation; generic capability planning; durable approval-bound execution and postcondition verification; complete export/backup/restore/deletion. Physical Redmi Note 12 Pro 5G installation, Play Protect diagnosis, permission round trips and real source callbacks are NOT RUN. The reported universal Offer behavior remains unverified against the exact installed APK and input.
+
+The implementation must continue from this current main state. Historical PR numbers and earlier release metadata above are retained as history, not current status.

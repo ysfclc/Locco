@@ -205,3 +205,9 @@ This blueprint is now complemented by [the native workspace audit and implementa
 - The token file is being brought into the main capture-integration stack as part of the next native workspace milestone. It is not yet the active app theme.
 - The proposed Home/Library/Activity information architecture remains a design target until implemented and visually/accessibility reviewed.
 - No physical-device visual acceptance, independent review, release APK or full workspace redesign is claimed.
+
+## Current-main reconciliation — 2026-12-07
+
+The historical 2026-12-05 status above is superseded by current main. Home / Library / Activity, LoccoTheme, typed capture, Review, evidence search/detail, Activity Sources/History and local source health are now present in the main application. The Home review affordance currently still appears with zero pending items; the recovery PR #46 corrects that misleading state.
+
+This does not constitute a complete visual or accessibility redesign. Screenshot review, TalkBack, contrast, font scaling, adaptive widths and physical Redmi acceptance remain outstanding. The full entity graph, native browser/DOM, Model Hub, local intelligence/context compiler and verified capability execution are not implemented. The Offer classification report remains unverified against the exact installed APK.

@@ -1,7 +1,7 @@
 # Locco product requirement traceability
 
 **Status:** recovered requirements mapped to implementation and proof. This matrix is authoritative for delivery tracking; product requirements are defined in the [Locco product contract](../product/locco-product-contract.md).  
-**Updated:** 2026-11-28.
+**Updated:** 2026-12-07.
 
 A requirement is not complete because a screen, class or architecture document exists. Update status only when the exact source revision and named tests/device evidence support it.
 
@@ -16,15 +16,15 @@ A requirement is not complete because a screen, class or architecture document e
 | LOC-R007 | Replaceable local intelligence with bounded context and deterministic fallback | No local inference runtime or context compiler | Device latency/RAM/thermal benchmarks, context budget, redaction, cancellation and no-model operation | NOT IMPLEMENTED |
 | LOC-R008 | Generic capability compiler; no hardcoded vertical workflows | No compiler or capability registry | Unfamiliar task fixtures, typed requirement graph, capability-gap reporting and no vertical-specific planner branches | NOT IMPLEMENTED |
 | LOC-R009 | Durable action execution with approval, cancellation, recovery and verification | No durable execution engine or outbox | Crash-point recovery, approval payload binding, idempotency, uncertain-side-effect handling and postcondition evidence | NOT IMPLEMENTED |
-| LOC-R010 | Native workspace for capture, search, evidence, entities, review and action | Compose shell, sessions, manual capture, timeline and Observer destination exist; full workspace/search/entity surfaces absent | Real task journeys, state restoration, accessible controls, compact/expanded layouts and offline/no-model use | PARTIAL |
+| LOC-R010 | Native workspace for capture, search, evidence, entities, review and action | Home / Library / Activity Compose workspace, typed capture/review, evidence search/paging/detail, sessions and Activity Sources/History exist; entity graph and full adaptive/accessibility acceptance remain incomplete | Real task journeys, state restoration, accessible controls, compact/expanded layouts and offline/no-model use | PARTIAL |
 | LOC-R011 | Permission-scoped Android observation of meaningful app activity | Main includes UsageEvents context, opt-in notification capture and a separately consent-gated, allowlisted passive AccessibilityService for window-state/click/scroll evidence with bounded snapshots | Real selected-app callback coverage, consent/revocation on device, secure/custom-rendered surface limits, process-death behavior and Redmi acceptance | PARTIAL |
-| LOC-R012 | Source-neutral adapters and cross-app event correlation | Notification and UsageStats adapters only; no capability registry or cross-source entity/event correlation | Source identity/version, adapter health, typed fields, event dedupe, temporal reconstruction and evidence lineage | PARTIAL |
-| LOC-R013 | Safe local persistence, migration, backup, restore and deletion | SQLCipher/Keystore key lifecycle and Rust-owned migrations v1–v8 are on main; emulator instrumentation passes populated v7-to-v8 upgrade preservation and encrypted UI evidence reopen. Export/restore, key rotation and complete backup policy remain unproven | Key-loss fail-closed, backup/restore round-trip, deletion and recovery tests | PARTIAL |
+| LOC-R012 | Source-neutral adapters and cross-app event correlation | UsageStats, opt-in NotificationListener and separately consented/allowlisted Accessibility adapters; local source-health state is persisted, but no capability registry or cross-source entity/event correlation | Source identity/version, adapter health, typed fields, event dedupe, temporal reconstruction and evidence lineage | PARTIAL |
+| LOC-R013 | Safe local persistence, migration, backup, restore and deletion | SQLCipher/Keystore key lifecycle and Rust-owned migrations v1–v9 are on main; automated instrumentation covers encrypted persistence and populated v8-to-v9 upgrade. Export/restore, key rotation and complete backup policy remain unproven | Key-loss fail-closed, backup/restore round-trip, deletion and recovery tests | PARTIAL |
 | LOC-R014 | Security protects credentials, page content, local data, dependencies and external actions | Security workflow, dependency checks, secret scan, signing and encrypted local store exist; full threat controls remain open | Adversarial input, prompt-injection, origin boundary, import fuzz, redaction, approval replay and backup tests | PARTIAL |
 | LOC-R015 | Future iOS shell shares domain contracts without expanding current Android scope | iOS is a documented future path only | Explicit authorization, FFI contract parity and shared golden tests | GATED / NOT STARTED |
 | LOC-R016 | Versioned, bounded, safe Rust/native boundary | ABI v2 exposes ping and Rust-owned schema migrations; durable command/query/event protocol is not implemented | C header compilation, buffer ownership, invalid-input bounds, panic containment, concurrency and event replay | PARTIAL |
-| LOC-R017 | Inspectable events distinguish evidence, action, inference and outcome | Main has clickable notification and accessible UI event receipts. The inspector exposes source/time/method, hierarchy, target, hash, redactions and partial/unavailable status; it never treats a click as a successful transaction/action | Real source-app callback evidence, consent revocation on device, event detail inspection and proof unsupported screens remain partial/unavailable | PARTIAL |
-| LOC-R018 | Original Locco UX inspired by references without copying | Reference audit and three navigation hypotheses recovered; no comparative native prototypes or final IA | Same task journeys across prototypes, one-hand reach, accessibility, state preservation and user evaluation | NOT IMPLEMENTED |
+| LOC-R017 | Inspectable events distinguish evidence, action, inference and outcome | Main has clickable notification and accessible UI event receipts. The inspector exposes source/time/method, hierarchy, target, hash, redactions and partial/unavailable status; Activity Sources/History and local adapter health are present. It never treats a click as a successful transaction/action | Real source-app callback evidence, consent revocation on device, event detail inspection and proof unsupported screens remain partial/unavailable | PARTIAL |
+| LOC-R018 | Original Locco UX inspired by references without copying | Home / Library / Activity IA and secondary routes are implemented; comparative native prototypes and visual/accessibility/user evaluation remain incomplete | Same task journeys, one-hand reach, accessibility, state preservation and user evaluation | PARTIAL |
 | LOC-R019 | User-authorized observation accurately discloses Android/provider limits | Main has independent in-app affirmative disclosure, default-off capture, package allowlist, persistence-time consent/scope recheck and no gesture/action capability; actual hierarchy coverage remains provider-dependent | Physical consent-off/on and revocation tests, package scoping, secure/custom-rendered screen limits, permission restart and distribution-policy review | PARTIAL |
 | LOC-R020 | Preserve every user correction and extend one existing product | Existing repository, issue and PR workflow; complete feedback register/automation not yet enforced | Trace each bug/idea to issue, decision, regression test, PR, release and upgrade evidence | PARTIAL |
 
@@ -57,3 +57,15 @@ A requirement is not complete because a screen, class or architecture document e
 - **REGRESSED** — previously accepted behavior no longer passes.
 
 A green build does not make a product requirement complete. Never downgrade or delete a requirement to make delivery appear green.
+
+## v0.3.8 current-main baseline — 2026-12-07
+
+- [x] Main source contains typed Note/Link/Message/Document/Unclassified capture, schema-v9 append-only classification history, Review, Home/Library/Activity, evidence search/detail, Activity Sources/History and local source-health state.
+- [x] Main commit: cb28bdcbca35bdc407b7284c3949385b448a4dec.
+- [x] Android build/test workflow run 47685560990 completed successfully; security/policy run 47685560981 completed successfully.
+- [x] Protected workflow artifact was inspected: package com.locco.app, versionCode 6, versionName 0.3.8; APK SHA-256 afef4559d4712d2034a9d933595e5e241b87577b76609f1fa3edf22dea63d8b5; signer SHA-256 1c339debcdb995bc7c73fc92e5feb3cfab90528afb122baacb1400633f8cc400.
+- [ ] Physical Redmi Note 12 Pro 5G / Android 14 installation, Play Protect warning diagnosis, permission round trips, real notification/Accessibility callbacks and in-place upgrade remain NOT RUN / NOT VERIFIED.
+- [ ] Exact installed APK/input for the reported universal Offer classification remains unidentified; LOC-0025 remains open.
+- [ ] Full visual/accessibility audit, local intelligence/context compiler, entity graph, native browser/DOM, Model Hub and verified action execution remain incomplete.
+
+A workflow pass and inspected artifact do not establish physical-device installability or complete product acceptance.
