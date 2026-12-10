@@ -45,7 +45,7 @@ internal data class SharedCapture(
     val document: SharedDocumentContent? = null
 )
 private enum class LoccoTab { Home, Library, Activity }
-private enum class LoccoSecondaryRoute { Capture, Review, Settings, EvidenceDetail }
+private enum class LoccoSecondaryRoute { Capture, Review, Settings, EvidenceDetail, Context }
 
 class MainActivity : ComponentActivity() {
     private var incomingCapture by mutableStateOf<SharedCapture?>(null)
@@ -149,6 +149,10 @@ private fun LoccoCore(
     var isReviewLoading by remember { mutableStateOf(false) }
     var reviewRefreshGeneration by remember { mutableStateOf(0) }
     var reviewError by remember { mutableStateOf<String?>(null) }
+    var contextQuery by remember { mutableStateOf("") }
+    var contextCompilation by remember { mutableStateOf<ContextCompilation?>(null) }
+    var isContextLoading by remember { mutableStateOf(false) }
+    var contextError by remember { mutableStateOf<String?>(null) }
 
     fun openEvidence(evidenceId: String) {
         selectedEvidenceId = evidenceId
@@ -254,6 +258,36 @@ private fun LoccoCore(
                 }
                 isReviewLoading = false
             }
+        }
+    }
+
+    fun buildContext(query: String) {
+        val db = database
+        val normalizedQuery = query.trim()
+        if (db == null) {
+            contextError = storageError ?: "Encrypted storage is unavailable."
+            return
+        }
+        if (normalizedQuery.isEmpty()) {
+            contextError = "Enter a question or topic to prepare context."
+            return
+        }
+        contextQuery = normalizedQuery
+        contextCompilation = null
+        contextError = null
+        isContextLoading = true
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val corpus = db.readTimelinePage(limit = 500).entries
+                    ContextCompiler.compile(normalizedQuery, corpus)
+                }
+            }
+            result.onSuccess { contextCompilation = it }
+                .onFailure { failure ->
+                    contextError = failure.message ?: "Locco could not prepare context from the encrypted library."
+                }
+            isContextLoading = false
         }
     }
 
@@ -523,6 +557,7 @@ private fun LoccoCore(
                             LoccoSecondaryRoute.Review -> "Review"
                             LoccoSecondaryRoute.Settings -> "Settings"
                             LoccoSecondaryRoute.EvidenceDetail -> "Evidence"
+                            LoccoSecondaryRoute.Context -> "Prepare context"
                             null -> when (selectedTab) {
                                 LoccoTab.Home -> "Locco"
                                 LoccoTab.Library -> "Library"
@@ -634,6 +669,15 @@ private fun LoccoCore(
                     onSaveAsLink = { resolveReviewItem(it, CaptureIntent.LINK) },
                     onSaveAsMessage = { resolveReviewItem(it, CaptureIntent.MESSAGE) }
                 )
+                LoccoSecondaryRoute.Context -> ContextCompilerScreen(
+                    query = contextQuery,
+                    onQueryChange = { contextQuery = it.take(512) },
+                    compilation = contextCompilation,
+                    isLoading = isContextLoading,
+                    error = contextError,
+                    onBuild = ::buildContext,
+                    onOpenEvidence = ::openEvidence
+                )
                 LoccoSecondaryRoute.EvidenceDetail -> EvidenceDetailScreen(
                     entry = evidenceDetail,
                     classifications = evidenceHistory,
@@ -664,6 +708,7 @@ private fun LoccoCore(
                         error = timelineError ?: storageError,
                         onCapture = { secondaryRoute = LoccoSecondaryRoute.Capture },
                         onOpenReview = { secondaryRoute = LoccoSecondaryRoute.Review },
+                        onPrepareContext = { secondaryRoute = LoccoSecondaryRoute.Context },
                         onOpenLibrary = {
                             selectedTab = LoccoTab.Library
                             librarySection = LibrarySection.EVIDENCE
