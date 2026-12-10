@@ -59,3 +59,12 @@ This is a retrieval and preparation capability. It does not answer the user's qu
 3. Entity resolution with confidence and source provenance.
 4. Model adapter behind explicit user consent, with schema-constrained output and uncertainty states.
 5. Evaluation harness measuring retrieval precision, coverage, duplicate leakage, truncation and provenance integrity.
+
+
+## CI verification correction — 2026-12-10
+
+The first PR #49 Android run built all three Rust FFI ABIs and completed Gradle `assembleDebug` successfully, but stopped in `scripts/verify-android-apk.sh` before unit/instrumentation tests. The verifier still expected versionCode 6 / versionName 0.3.8 even though this feature intentionally advances the existing application to 7 / 0.3.9. The package was correctly reported as `com.locco.app.debug`; the failure was a stale verifier constant, not a Kotlin/Compose compilation error.
+
+The debug verifier now reads exactly one `versionCode` and `versionName` from `android/app/build.gradle.kts`, rejects missing/ambiguous declarations, and compares the APK metadata against those values while retaining the fixed `com.locco.app.debug` identity check. The production workflow uses the same Gradle-derived version metadata while retaining the fixed `com.locco.app` package and pinned release-certificate fingerprint.
+
+This prevents the debug and production verification gates from silently lagging a legitimate version increment. The corrected exact-head Android workflow must still pass unit tests and emulator instrumentation before the feature is considered automated-test accepted. Physical-device usability and in-place upgrade remain NOT RUN.
