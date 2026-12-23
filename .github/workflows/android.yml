@@ -3,9 +3,9 @@ name: Android build, tests and signed production APK
 on:
   push:
     branches: [main]
-    paths: ["core/**", "android/**", "scripts/build-*.sh", "scripts/verify-*.py", "scripts/verify-*.sh", ".github/workflows/android.yml"]
+    paths: ["core/**", "android/**", "scripts/build-*.sh", "scripts/verify-*.py", "scripts/verify-*.sh", "scripts/lib/**", "scripts/tests/**", ".github/workflows/android.yml"]
   pull_request:
-    paths: ["core/**", "android/**", "scripts/build-*.sh", "scripts/verify-*.py", ".github/workflows/android.yml"]
+    paths: ["core/**", "android/**", "scripts/build-*.sh", "scripts/verify-*.py", "scripts/verify-*.sh", "scripts/lib/**", "scripts/tests/**", ".github/workflows/android.yml"]
 
 permissions:
   contents: read
