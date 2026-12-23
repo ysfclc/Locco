@@ -24,6 +24,7 @@ internal fun HomeScreen(
     error: String?,
     onCapture: () -> Unit,
     onOpenReview: () -> Unit,
+    onPrepareContext: () -> Unit,
     onOpenLibrary: () -> Unit,
     onOpenEvidence: (String) -> Unit
 ) {
@@ -48,6 +49,13 @@ internal fun HomeScreen(
             Icon(painterResourceCompat(R.drawable.ic_add), contentDescription = null)
             Spacer(Modifier.width(LoccoSpace.x2))
             Text("Capture something", style = MaterialTheme.typography.labelLarge)
+        }
+
+        OutlinedButton(
+            onClick = onPrepareContext,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+        ) {
+            Text("Prepare context from your library")
         }
 
         val reviewSummary = homeReviewSummary(reviewCount)

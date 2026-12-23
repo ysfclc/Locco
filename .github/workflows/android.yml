@@ -3,9 +3,9 @@ name: Android build, tests and signed production APK
 on:
   push:
     branches: [main]
-    paths: ["core/**", "android/**", "scripts/build-*.sh", "scripts/verify-*.py", "scripts/verify-*.sh", ".github/workflows/android.yml"]
+    paths: ["core/**", "android/**", "scripts/build-*.sh", "scripts/verify-*.py", "scripts/verify-*.sh", "scripts/lib/**", "scripts/tests/**", ".github/workflows/android.yml"]
   pull_request:
-    paths: ["core/**", "android/**", "scripts/build-*.sh", "scripts/verify-*.py", ".github/workflows/android.yml"]
+    paths: ["core/**", "android/**", "scripts/build-*.sh", "scripts/verify-*.py", "scripts/verify-*.sh", "scripts/lib/**", "scripts/tests/**", ".github/workflows/android.yml"]
 
 permissions:
   contents: read
@@ -27,9 +27,11 @@ jobs:
         uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3 # v6.0.0
       - name: Check shell script syntax
         run: |
-          for script in scripts/*.sh; do
+          for script in scripts/*.sh scripts/lib/*.sh scripts/tests/*.sh; do
             bash -n "$script"
           done
+      - name: Test Android version metadata parser
+        run: bash scripts/tests/test_android_version.sh
       - name: Verify launcher icon resources
         run: python3 scripts/verify-android-launcher-icon.py
       - name: Verify passive UI observation contract
@@ -240,7 +242,11 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose dist/locco-production.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs dist/locco-production.apk > dist/SIGNING-CERTIFICATE.txt
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging dist/locco-production.apk > dist/APK-METADATA.txt
-          grep -F "package: name='com.locco.app' versionCode='6' versionName='0.3.8'" dist/APK-METADATA.txt
+          source scripts/lib/android-version.sh
+          locco_read_gradle_version android/app/build.gradle.kts
+          VERSION_CODE="$LOCCO_VERSION_CODE"
+          VERSION_NAME="$LOCCO_VERSION_NAME"
+          grep -F "package: name='com.locco.app' versionCode='$VERSION_CODE' versionName='$VERSION_NAME'" dist/APK-METADATA.txt
           EXPECTED_CERT_SHA256="1c339debcdb995bc7c73fc92e5feb3cfab90528afb122baacb1400633f8cc400"
           grep -F "Signer #1 certificate SHA-256 digest: $EXPECTED_CERT_SHA256" dist/SIGNING-CERTIFICATE.txt
           for abi in arm64-v8a armeabi-v7a x86_64; do

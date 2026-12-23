@@ -23,9 +23,14 @@ command -v unzip >/dev/null || { echo "unzip is required." >&2; exit 2; }
 command -v cmp >/dev/null || { echo "cmp is required." >&2; exit 2; }
 
 BADGING="$("$AAPT" dump badging "$APK")"
-grep -Eq "package: name='com\.locco\.app\.debug' versionCode='6' versionName='0\.3\.8'" <<<"$BADGING" || {
-  echo "Unexpected package/version identity; expected com.locco.app.debug, code 6, version 0.3.8." >&2
-  printf '%s\n' "$BADGING" >&2
+GRADLE_CONFIG="$ROOT/android/app/build.gradle.kts"
+source "$ROOT/scripts/lib/android-version.sh"
+locco_read_gradle_version "$GRADLE_CONFIG"
+EXPECTED_VERSION_CODE="$LOCCO_VERSION_CODE"
+EXPECTED_VERSION_NAME="$LOCCO_VERSION_NAME"
+grep -Fq "package: name='com.locco.app.debug' versionCode='$EXPECTED_VERSION_CODE' versionName='$EXPECTED_VERSION_NAME'" <<<"$BADGING" || {
+  echo "Unexpected package/version identity; expected com.locco.app.debug, code $EXPECTED_VERSION_CODE, version $EXPECTED_VERSION_NAME from Gradle configuration." >&2
+  printf '%s\\n' "$BADGING" >&2
   exit 3
 }
 grep -Fq "sdkVersion:'26'" <<<"$BADGING" || { echo "Expected minSdk 26." >&2; exit 3; }
