@@ -68,3 +68,12 @@ The first PR #49 Android run built all three Rust FFI ABIs and completed Gradle 
 The debug verifier now reads exactly one `versionCode` and `versionName` from `android/app/build.gradle.kts`, rejects missing/ambiguous declarations, and compares the APK metadata against those values while retaining the fixed `com.locco.app.debug` identity check. The production workflow uses the same Gradle-derived version metadata while retaining the fixed `com.locco.app` package and pinned release-certificate fingerprint.
 
 This prevents the debug and production verification gates from silently lagging a legitimate version increment. The corrected exact-head Android workflow must still pass unit tests and emulator instrumentation before the feature is considered automated-test accepted. Physical-device usability and in-place upgrade remain NOT RUN.
+
+
+## CI verification correction — 2026-12-23
+
+The corrected version checks in the 2026-12-10 candidate still failed on PR Android run #377. The exact job log showed that both shell `sed` expressions emitted the literal string `\\1` instead of the captured Gradle values. Rust ABI builds and Gradle `assembleDebug` succeeded; the APK verifier then rejected the correct `com.locco.app.debug`, versionCode 7, versionName 0.3.9 artifact. Unit and emulator instrumentation tests were skipped after this verifier failure.
+
+The parser is now centralized in `scripts/lib/android-version.sh` and uses Bash's anchored regular-expression captures rather than a shell-escaped sed backreference. Both the debug APK verifier and protected production workflow call the same function. `scripts/tests/test_android_version.sh` covers the current 7 / 0.3.9 fixture, duplicate version declarations and a missing versionName. Android CI runs this regression test before building.
+
+The correction is source-level only until the exact new PR head completes Android unit tests and emulator instrumentation. No release artifact or physical-device acceptance is claimed.
