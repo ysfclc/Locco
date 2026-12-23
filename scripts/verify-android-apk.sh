@@ -24,14 +24,10 @@ command -v cmp >/dev/null || { echo "cmp is required." >&2; exit 2; }
 
 BADGING="$("$AAPT" dump badging "$APK")"
 GRADLE_CONFIG="$ROOT/android/app/build.gradle.kts"
-VERSION_CODE_LINES="$(grep -E '^[[:space:]]*versionCode = [0-9]+[[:space:]]*$' "$GRADLE_CONFIG" || true)"
-VERSION_NAME_LINES="$(grep -E '^[[:space:]]*versionName = "[^"]+"[[:space:]]*$' "$GRADLE_CONFIG" || true)"
-if [[ "$(wc -l <<<"$VERSION_CODE_LINES" | tr -d ' ')" != "1" || "$(wc -l <<<"$VERSION_NAME_LINES" | tr -d ' ')" != "1" ]]; then
-  echo "Expected exactly one defaultConfig versionCode and versionName in $GRADLE_CONFIG." >&2
-  exit 3
-fi
-EXPECTED_VERSION_CODE="$(sed -E 's/^[[:space:]]*versionCode = ([0-9]+)[[:space:]]*$/\\1/' <<<"$VERSION_CODE_LINES")"
-EXPECTED_VERSION_NAME="$(sed -E 's/^[[:space:]]*versionName = "([^"]+)"[[:space:]]*$/\\1/' <<<"$VERSION_NAME_LINES")"
+source "$ROOT/scripts/lib/android-version.sh"
+locco_read_gradle_version "$GRADLE_CONFIG"
+EXPECTED_VERSION_CODE="$LOCCO_VERSION_CODE"
+EXPECTED_VERSION_NAME="$LOCCO_VERSION_NAME"
 grep -Fq "package: name='com.locco.app.debug' versionCode='$EXPECTED_VERSION_CODE' versionName='$EXPECTED_VERSION_NAME'" <<<"$BADGING" || {
   echo "Unexpected package/version identity; expected com.locco.app.debug, code $EXPECTED_VERSION_CODE, version $EXPECTED_VERSION_NAME from Gradle configuration." >&2
   printf '%s\\n' "$BADGING" >&2
